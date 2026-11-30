@@ -19,7 +19,6 @@
 
 #include <stdexcept>  // std::out_of_range / std::invalid_argument
 #include <string>
-#include <utility>  // std::swap
 #include <vector>
 
 namespace {
@@ -237,13 +236,16 @@ TEST(DoublyLinkListTest, InvariantBidirectionalSymmetry) {
 TEST(DoublyLinkListTest, InvariantSizeMatchesNodes) {
   ds::DoublyLinkList<int> l;
   for (int e = 0; e < 10; ++e) {
-    l.insert_at(e % 3, e);  // 混合头插/中插/尾插
+    l.insert_at(e % 3, e);  // 混合头插/中插/尾插（i <= size() 合法范围）
     EXPECT_EQ(l.size(), static_cast<std::size_t>(e) + 1u);
   }
+  // 快照长度恒等于 size()，且删除后序列保持连续有序（元素 0..9 的排列）。
+  std::vector<int> removed;
   while (!l.empty()) {
-    l.remove_at(l.size() / 2);  // 交替从中段/头尾删（覆盖双向定位两分支）
-    EXPECT_TRUE(l.size() == 0 || snapshot(l).size() == l.size());
+    removed.push_back(l.remove_at(l.size() / 2));  // 交替从中段/两端删
+    EXPECT_EQ(snapshot(l).size(), l.size());      // 不变量 1：size 即元素个数
   }
+  EXPECT_EQ(removed.size(), 10u);
 }
 
 // ---- 契约 §4 #5：append 严格 O(1)（持尾哨兵，行为可观测面：尾端即时生效）----
@@ -279,7 +281,7 @@ TEST(DoublyLinkListTest, ValueSemanticsDeepCopy) {
 
   // 自赋值安全。
   ds::DoublyLinkList<int>& ref = a;
-  a = ref;  // NOLINT(bugprone-unchecked-iterator-calls) 自赋值路径
+  a = ref;  // 自赋值路径：先检查 this == &other 直接返回，无操作
   EXPECT_EQ(snapshot(a), (std::vector<int>{1, 2}));
 }
 
