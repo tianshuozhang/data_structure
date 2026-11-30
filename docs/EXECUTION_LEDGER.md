@@ -17,7 +17,7 @@
 | WP-002 | spec | containers/stack.md（七节）+ tests/stack.json | WP-001 | done | spec/containers/stack.md, spec/tests/stack.json | 2026-11-30 |
 | WP-003 | lang-bootstrap | cpp 五件套（CMake+googletest+clang-format/tidy CI） | — | done | cpp/CMakeLists.txt, cpp/tests/placeholder_test.cpp, cpp/.clang-format, .github/workflows/cpp.yml | 2026-11-30（构建未在本机验证，无 cmake；CI 将验证） |
 | WP-004 | cpp-impl | ds::Stack（SPEC_ID+错误码+教学头注释） | WP-002,003 | done | cpp/include/ds/stack.hpp, cpp/tests/stack_test.cpp | 2026-11-30（构建未在本机验证，无编译器；CI 将验证） |
-| WP-005 | runner | C++ JSON 矩阵 runner（out/error/assert_*/spec_version 校验） | WP-002,004 | doing | cpp/tests/matrix_runner.cpp | |
+| WP-005 | runner | C++ JSON 矩阵 runner（out/error/assert_*/spec_version 校验） | WP-002,004 | done | cpp/tests/matrix_runner.cpp | 2026-11-30（构建未在本机验证；六 case 人工推演逐位通过） |
 | WP-006 | spec | seqlist 契约 + 矩阵 | WP-001 | done | spec/containers/seqlist.md, spec/tests/seqlist.json | 2026-11-30（JSON 无本机运行时，人工核对） |
 | WP-007 | spec | linklist 契约 + 矩阵 | WP-001 | done | spec/containers/linklist.md, spec/tests/linklist.json | 2026-11-30（验收修正：负下标 BOUNDS→INVALID 对齐 seqlist，补 2 条 INVALID case） |
 | WP-008 | spec | doublylinklist 契约 + 矩阵 | WP-001 | done | spec/containers/doublylinklist.md, spec/tests/doublylinklist.json | 2026-11-30（验收修正：insert_at i>size INVALID→BOUNDS 对齐 seqlist；矩阵同步改 1 条） |
