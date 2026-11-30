@@ -27,6 +27,8 @@
 #
 # 注册表六结构全量接入（WP-R2）：stack / seqlist / linklist / doublylinklist /
 # queue / deque。
+# M2 三结构接入（WP-M2-R）：string / sparsematrix / glist（注册键按矩阵 adt
+# 名；string 的 R 类名是 Str——跨语言统一口径见 string_class.R 文件头注记）。
 #
 # 本文件只追加（演进规则 §10），不触碰六实现文件；本机无 R——语法按 DOD #5
 # 人工自查（重点：R6 实例方法 $ 分派、stop() 消息、substr 循环推进边界）。
@@ -817,6 +819,236 @@ make_deque_session <- function() {
   )
 }
 
+# ---- M2 三结构会话工厂（WP-M2-R，插入 deque 工厂之后 / 注册表之前）----
+
+# string 会话工厂（契约 string.md §4 九方法 / §5 规范顺序 = 字符正序）。
+# 实现类是 Str（R 端类名跨语言统一口径，见 string_class.R 文件头注记；
+# 注册键仍按矩阵 adt 名 "string"）。字符元素：矩阵值域内即长度 1 的短字符串
+# ——与 Str 的 character 向量载体逐位一一对应，出端 json_scalar_from_r
+# 直接包装为 "str"（天然单字符），入端 json_scalar_to_r 下沉为 R 标量后由
+# 实现自身的 check_char（一元一字符）兜底校验。
+# 快照：get_at 只读观测（对照 seqlist 工厂的只读快照写法）。
+make_string_session <- function() {
+  s <- Str$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      n <- s$size()
+      out <- vector("list", length = n)
+      for (i in seq_len(n)) {
+        out[[i]] <- json_scalar_from_r(s$get_at(i - 1L))
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "get_at")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$get_at(args[[1]]$v)))
+      }
+      if (identical(method, "set_at")) {
+        matrix_require_args(method, args, 2L)
+        s$set_at(args[[1]]$v, json_scalar_to_r(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "insert_at")) {
+        matrix_require_args(method, args, 2L)
+        s$insert_at(args[[1]]$v, json_scalar_to_r(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "remove_at")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$remove_at(args[[1]]$v)))
+      }
+      if (identical(method, "append")) {
+        matrix_require_args(method, args, 1L)
+        s$append(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("string: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# sparsematrix 会话工厂（契约 sparsematrix.md §4 九方法（一维展开下标）/
+# §5 规范顺序 = 三元组 (row, col) 字典序严格递增）。
+# 三元组的 json 形态转换（本工厂的核心差异点，任务单 DOD #4）：
+#   入端——矩阵 op 实参是 [row, col, value] 同质整数数组（kind = "arr"），
+#   实现 SparseMatrix 吃长度 3 的 integer 向量 c(row, col, value)，故入端
+#   转换 arr → integer 向量（元素取 $v、as.integer 提升、长度校验 3——
+#   长度非 3 的畸形实参交由实现 check_triple 的 INVALID 兜底，词表与
+#   矩阵缺陷的边界由实现层统一）；
+#   出端——get_at/remove_at 返回 c(row, col, value)，矩阵比对形态是
+#   [[r, c, v], ...] 的 json arr，故出端转换 integer 向量 → json arr
+#   （逐元素 json_value_int 包装，三元组_to_json）；
+#   items() 快照——assert_items 比对 [[row,col,value],...] 数组形态：
+#   每项三元组经三元组_to_json 包装后装填（json_value_arr 嵌套）。
+# contains 的实参同入端转换（三元组谓词查找）。
+make_sparsematrix_session <- function() {
+  s <- SparseMatrix$new()
+  triple_from_json <- function(arg) {
+    if (!identical(arg$kind, "arr") || length(arg$a) != 3L) {
+      matrix_runner_fail("sparsematrix: triple argument must be a ",
+                         "3-element integer array [row, col, value]")
+    }
+    c(as.integer(arg$a[[1]]$v), as.integer(arg$a[[2]]$v),
+      as.integer(arg$a[[3]]$v))
+  }
+  triple_to_json <- function(t) {
+    json_value_arr(list(
+      json_value_int(t[1L]),
+      json_value_int(t[2L]),
+      json_value_int(t[3L])
+    ))
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      n <- s$size()
+      out <- vector("list", length = n)
+      for (i in seq_len(n)) {
+        out[[i]] <- triple_to_json(s$get_at(i - 1L))
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "get_at")) {
+        matrix_require_args(method, args, 1L)
+        return(triple_to_json(s$get_at(args[[1]]$v)))
+      }
+      if (identical(method, "set_at")) {
+        matrix_require_args(method, args, 2L)
+        s$set_at(args[[1]]$v, triple_from_json(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "insert_at")) {
+        matrix_require_args(method, args, 2L)
+        s$insert_at(args[[1]]$v, triple_from_json(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "remove_at")) {
+        matrix_require_args(method, args, 1L)
+        return(triple_to_json(s$remove_at(args[[1]]$v)))
+      }
+      if (identical(method, "append")) {
+        matrix_require_args(method, args, 1L)
+        s$append(triple_from_json(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(triple_from_json(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("sparsematrix: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# glist 会话工厂（契约 glist.md §4 九方法（顶层）+ §4 补充约定：矩阵 ops 的
+# 元素参数仅允许整数原子 / §5 规范顺序 = 顶层下标正序）。
+# 矩阵值域不含对象（FORMAT.md §2）——本版矩阵只覆盖纯原子顶层（契约 §7：
+# 嵌套 case 属 runner 深度观测扩展后的增强项），故：
+#   入端——append/set_at/insert_at/contains 的元素实参只可能是整数标量
+#   （json_scalar_to_r 下沉，与六结构同构；实现 check_element 兜底拒绝
+#   任何非法形态）；
+#   出端——get_at/remove_at 顶层纯原子场景下返回整数标量（json_scalar_from_r
+#   提升即够；若返回子表（矩阵外的用例）则 json_scalar_from_r 按词表外
+#   类型 fail closed 报矩阵级错误——对齐「子表不进入矩阵值域」的裁剪）。
+# 快照：assert_items 只比对纯原子顶层（json int 数组）；含子表的混合快照
+# 不进入矩阵比对（契约 §5），items() 在矩阵场景下恒为纯原子。
+make_glist_session <- function() {
+  s <- GList$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      n <- s$size()
+      out <- vector("list", length = n)
+      for (i in seq_len(n)) {
+        out[[i]] <- json_scalar_from_r(s$get_at(i - 1L))
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "get_at")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$get_at(args[[1]]$v)))
+      }
+      if (identical(method, "set_at")) {
+        matrix_require_args(method, args, 2L)
+        s$set_at(args[[1]]$v, json_scalar_to_r(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "insert_at")) {
+        matrix_require_args(method, args, 2L)
+        s$insert_at(args[[1]]$v, json_scalar_to_r(args[[2]]))
+        return(json_value_null())
+      }
+      if (identical(method, "remove_at")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$remove_at(args[[1]]$v)))
+      }
+      if (identical(method, "append")) {
+        matrix_require_args(method, args, 1L)
+        s$append(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("glist: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 注册表加一行，runner 主体零
 # 改动）。list 的名字向量即 R 的 map 惯例（按名索引取工厂，缺名返回 NULL）。
 matrix_registry <- function() {
@@ -826,7 +1058,10 @@ matrix_registry <- function() {
     linklist = make_linklist_session,
     doublylinklist = make_doublylinklist_session,
     queue = make_queue_session,
-    deque = make_deque_session
+    deque = make_deque_session,
+    string = make_string_session,
+    sparsematrix = make_sparsematrix_session,
+    glist = make_glist_session
   )
 }
 
@@ -1079,7 +1314,8 @@ matrix_run_case <- function(case_obj, factory, case_index) {
 #'   `r/tests/testthat` 出发），向上试探使其对包根 / 仓库根起跑同样成立。
 #'
 #'   注册表：stack / seqlist / linklist / doublylinklist / queue / deque
-#'   （六结构全量，WP-R2）。
+#'   （六结构全量，WP-R2）+ string / sparsematrix / glist（M2 三结构，
+#'   WP-M2-R）。
 #'
 #' @param adt 矩阵名（= 文件名 `spec/tests/<adt>.json` 的主名，如
 #'   `"stack"`；必须已在 runner 注册表内）。

@@ -9,9 +9,12 @@
 # import directive is required here (DESCRIPTION is not touched by WP-R1a).
 # R6 classes are not formal S4 classes, so exportClass does not apply; the
 # class generator objects are ordinary R objects exported via export().
+export(GList)
 export(LinkList)
 export(SeqList)
+export(SparseMatrix)
 export(Stack)
+export(Str)
 # WP-R2 (matrix runner): the only exported runner entry. matrix_run() reads
 # spec/tests/<adt>.json and runs every case against the registered R
 # implementation (spec_version reconciliation + op dispatch + out comparison +

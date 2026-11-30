@@ -44,12 +44,25 @@ test_that("deque 矩阵：全部 case 跑通（对账 + 4 普通 + 3 EMPTY error
   expect_error(matrix_run("deque"), NA)
 })
 
+test_that("string 矩阵：全部 case 跑通（对账 + 7 普通 + 3 BOUNDS + 2 INVALID）", {
+  expect_error(matrix_run("string"), NA)
+})
+
+test_that("sparsematrix 矩阵：全部 case 跑通（对账 + 7 普通 + 3 BOUNDS + 6 INVALID）", {
+  expect_error(matrix_run("sparsematrix"), NA)
+})
+
+test_that("glist 矩阵：全部 case 跑通（对账 + 7 普通 + 3 BOUNDS + 2 INVALID）", {
+  expect_error(matrix_run("glist"), NA)
+})
+
 # ---- 自检面（runner 行为契约的定向验证，对齐 cpp 版的 SpecVersionReconciliation）----
 
 test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5）", {
   # 逐矩阵核验 runner 的启动对账逻辑真实生效（不因恰好全过而掩盖）。
   for (adt in c("stack", "seqlist", "linklist",
-                "doublylinklist", "queue", "deque")) {
+                "doublylinklist", "queue", "deque",
+                "string", "sparsematrix", "glist")) {
     registry <- dslib:::matrix_registry()
     session <- registry[[adt]]()
     root <- dslib:::matrix_load(adt)
@@ -111,10 +124,11 @@ test_that("NULL 与 NA 区分：矩阵 null 恒映射 R 的 NULL（类型敏感�
   expect_false(dslib:::json_equal(dslib:::json_value_null(), na_as_int))
 })
 
-test_that("注册表：六结构全部注册（每结构一个 session 工厂）", {
+test_that("注册表：九结构全部注册（每结构一个 session 工厂）", {
   registry <- dslib:::matrix_registry()
   expected <- c("stack", "seqlist", "linklist",
-                "doublylinklist", "queue", "deque")
+                "doublylinklist", "queue", "deque",
+                "string", "sparsematrix", "glist")
   for (adt in expected) {
     expect_true(is.function(registry[[adt]]),
                 info = paste(adt, "session factory should be registered"))
