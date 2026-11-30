@@ -24,6 +24,7 @@
 | WP-009 | spec | queue 契约 + 矩阵 | WP-001 | done | spec/containers/queue.md, spec/tests/queue.json | 2026-11-30 |
 | WP-010 | spec | deque 契约 + 矩阵 | WP-001 | done | spec/containers/deque.md, spec/tests/deque.json | 2026-11-30 |
 | WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | done | cpp/include/ds/{seqlist,linklist,doublylinklist,queue,deque}.hpp + 五个 _test.cpp | 2026-11-30 三子包全部验收（构建未在本机验证，CI 将验证）；011b 验收时发现并保留其 clear() 尾哨兵悬垂 bug 修正（三步所有权迁移） |
+| WP-005b | runner | runner 接入五结构（工厂+注册+TEST 块） | WP-005,011 | done | cpp/tests/matrix_runner.cpp（五工厂 L506-812+注册 L822-826+五 TEST 块） | 2026-11-30（含 ADL operator== 修复；58 case 人工推演逐位；CI 将编译验证） |
 | WP-012 | example+benchmark | M1 examples/ + bench_*（教学演示+CSV） | WP-011 | todo | cpp/examples/ cpp/benchmarks/ | |
 
 ## v0.2 工作包（R 上线 + C++ 发布）

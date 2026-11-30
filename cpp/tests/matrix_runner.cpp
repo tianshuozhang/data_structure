@@ -17,10 +17,16 @@
 //   - "error" case 断言「某 op 抛出携带 "dslib.<CODE>" 的异常」，不做任何 out
 //     比对——以此区分「真的抛了错」与「返回值碰巧等于预期」（FORMAT.md §4）。
 //
-// 本 WP（WP-005）只注册 stack；seqlist / linklist / doublylinklist / queue /
-// deque 由 WP-011 完成实现后接入（接入点见 registry() 处 TODO）。
+// 本文件注册 stack（WP-005）；seqlist / linklist / doublylinklist / queue / deque
+// 五结构由 WP-005b 接入完毕——六结构矩阵链路全线贯通（各工厂见 make_*_session）。
 
 #include "ds/stack.hpp"
+
+#include "ds/deque.hpp"
+#include "ds/doublylinklist.hpp"
+#include "ds/linklist.hpp"
+#include "ds/queue.hpp"
+#include "ds/seqlist.hpp"
 
 #include <gtest/gtest.h>
 
@@ -383,6 +389,14 @@ private:
   }
 };
 
+// json::Value 的元素级相等（供 contains 分派用：实现层 contains(const T&) 需要
+// T 可 ==，T 即 Value）。为什么放在 namespace json 内且用自由函数：contains 是
+// 模板方法，x == e 是依赖表达式，只走实参关联命名空间查找（ADL）——operator==
+// 必须与 Value 同属 namespace json 才能被找到；语义上只转发 json::equal
+// （相等语义的唯一权威定义，单一事实源），矩阵元素值域（整数/字符串/布尔/null）
+// 恰在其完整覆盖内。
+inline bool operator==(const Value& a, const Value& b) { return equal(a, b); }
+
 }  // namespace json
 
 // ============================================================================
@@ -478,17 +492,338 @@ AdtSession make_stack_session() {
   return session;
 }
 
+// ---- 线性表三结构共用分派说明（写一次，三个工厂共用）----
+// 方法集与各契约 §4 一一对应（get_at/set_at/insert_at/remove_at 带下标参数；
+// contains 带元素参数；其余无参）。下标统一 int 承接：seqlist/linklist 公开签名
+// 本就是 int；doublylinklist 的 get_at/set_at/remove_at 签名为 std::size_t、
+// insert_at 为 int——负下标在实现内转为 size_t 后必然 >= size_ 而走 BOUNDS，
+// 与 seqlist/linklist 的 INVALID 行为不同，矩阵 doublylinklist.json 的负下标
+// error case 仅出现在 insert_at（其签名本就是 int，直接 INVALID），不冲突。
+// get_at 返回 const T&：const Value& 被拷入新 Value 后返回（函数返回临时拷贝，
+// 与 stack 工厂 top() 同思路），无悬垂。
+
+// seqlist 会话工厂（契约 seqlist.md §4 九方法 / §5 规范顺序 = 下标正序）。
+AdtSession make_seqlist_session() {
+  auto list = std::make_shared<ds::SeqList<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::SeqList<Value>::SPEC_ID;
+
+  session.size = [list] { return list->size(); };
+
+  // 规范顺序快照（下标正序，seqlist.md §5）：get_at 逐位取——快照不消耗
+  // 状态（对照 stack 用副本 pop 的写法：顺序表只读观测 get_at 恰是 O(1)×n）。
+  session.items = [list] {
+    std::vector<Value> items;
+    const int n = static_cast<int>(list->size());
+    for (int i = 0; i < n; ++i) {
+      items.push_back(list->get_at(i));
+    }
+    return items;
+  };
+
+  session.call = [list](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      return list->get_at(static_cast<int>(args[0].int_v));
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      list->set_at(static_cast<int>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      list->insert_at(static_cast<int>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      return list->remove_at(static_cast<int>(args[0].int_v));  // 返回被移除元素
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      list->append(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(list->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(list->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(list->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      list->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("seqlist: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// linklist 会话工厂（契约 linklist.md §4 九方法 / §5 规范顺序 = 下标正序）。
+// 快照与分派结构与 seqlist 同（行为对契约而非实现：两实现 get_at 均只读）。
+AdtSession make_linklist_session() {
+  auto list = std::make_shared<ds::LinkList<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::LinkList<Value>::SPEC_ID;
+
+  session.size = [list] { return list->size(); };
+
+  session.items = [list] {
+    std::vector<Value> items;
+    const int n = static_cast<int>(list->size());
+    for (int i = 0; i < n; ++i) {
+      items.push_back(list->get_at(i));
+    }
+    return items;
+  };
+
+  session.call = [list](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      return list->get_at(static_cast<int>(args[0].int_v));
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      list->set_at(static_cast<int>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      list->insert_at(static_cast<int>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      return list->remove_at(static_cast<int>(args[0].int_v));
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      list->append(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(list->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(list->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(list->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      list->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("linklist: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// doublylinklist 会话工厂（契约 doublylinklist.md §4 九方法 / §5 正序）。
+// 注意与 seqlist/linklist 的签名差异：get_at/set_at/remove_at 参数为
+// std::size_t（无负值域）——负下标按 unsigned 回绕成大正数，恒判越界 → BOUNDS，
+// 这与该契约矩阵的 error case 分布一致（INVALID 仅 insert_at 负参）。
+AdtSession make_doublylinklist_session() {
+  auto list = std::make_shared<ds::DoublyLinkList<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::DoublyLinkList<Value>::SPEC_ID;
+
+  session.size = [list] { return list->size(); };
+
+  session.items = [list] {
+    std::vector<Value> items;
+    const std::size_t n = list->size();
+    for (std::size_t i = 0; i < n; ++i) {
+      items.push_back(list->get_at(i));
+    }
+    return items;
+  };
+
+  session.call = [list](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      return list->get_at(static_cast<std::size_t>(args[0].int_v));
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      list->set_at(static_cast<std::size_t>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      list->insert_at(static_cast<int>(args[0].int_v), args[1]);
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      return list->remove_at(static_cast<std::size_t>(args[0].int_v));
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      list->append(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(list->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(list->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(list->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      list->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("doublylinklist: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// queue 会话工厂（契约 queue.md §4 六方法 / §5 规范顺序 = 队头→队尾）。
+// 快照用副本逐次 dequeue（对照 stack 工厂：消耗型结构无只读遍历，值语义深
+// 拷贝副本上出队不影响原队列）。
+AdtSession make_queue_session() {
+  auto queue = std::make_shared<ds::Queue<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Queue<Value>::SPEC_ID;
+
+  session.size = [queue] { return queue->size(); };
+
+  session.items = [queue] {
+    ds::Queue<Value> copy = *queue;
+    std::vector<Value> head_to_tail;
+    while (!copy.empty()) {
+      head_to_tail.push_back(copy.dequeue());  // 出队序恰是队头→队尾
+    }
+    return head_to_tail;
+  };
+
+  session.call = [queue](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "enqueue") {
+      require_args(method, args, 1);
+      queue->enqueue(args[0]);
+      return Value::null_value();
+    }
+    if (method == "dequeue") {
+      require_args(method, args, 0);
+      return queue->dequeue();  // 返回被移除元素
+    }
+    if (method == "front") {
+      require_args(method, args, 0);
+      return queue->front();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(queue->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(queue->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      queue->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("queue: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// deque 会话工厂（契约 deque.md §4 七方法：无 front/back 只读观测，两端观测
+// 由 pop 返回值承载 / §5 规范顺序 = 头→尾）。快照用副本逐次 pop_front。
+AdtSession make_deque_session() {
+  auto deque = std::make_shared<ds::Deque<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Deque<Value>::SPEC_ID;
+
+  session.size = [deque] { return deque->size(); };
+
+  session.items = [deque] {
+    ds::Deque<Value> copy = *deque;
+    std::vector<Value> head_to_tail;
+    while (!copy.empty()) {
+      head_to_tail.push_back(copy.pop_front());  // 头出序恰是头→尾
+    }
+    return head_to_tail;
+  };
+
+  session.call = [deque](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "push_front") {
+      require_args(method, args, 1);
+      deque->push_front(args[0]);
+      return Value::null_value();
+    }
+    if (method == "push_back") {
+      require_args(method, args, 1);
+      deque->push_back(args[0]);
+      return Value::null_value();
+    }
+    if (method == "pop_front") {
+      require_args(method, args, 0);
+      return deque->pop_front();
+    }
+    if (method == "pop_back") {
+      require_args(method, args, 0);
+      return deque->pop_back();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(deque->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(deque->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      deque->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("deque: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
 // ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
-//
-// TODO(WP-011): seqlist / linklist / doublylinklist / queue / deque 的 C++ 实现
-// 落地 cpp/include/ds/<adt>.hpp 后，各自在此接入，共三步：
-//   1. 仿照 make_stack_session 写 make_<adt>_session 工厂（方法分派按各契约
-//      第 4 节；items 快照按各契约第 5 节的迭代顺序）；
-//   2. 在下表加一行：{"<adt>", &make_<adt>_session},
-//   3. 文件尾部仿照 MatrixRunnerStack 增加对应 TEST 块（读 spec/tests/<adt>.json）。
+// 五结构接入（WP-005b）：seqlist / linklist / doublylinklist / queue / deque
+// 的实现已落地（WP-011 M1 交付），按原 TODO 三步接入完毕——六结构全注册。
 const std::map<std::string, SessionFactory>& registry() {
   static const std::map<std::string, SessionFactory> r = {
       {"stack", &make_stack_session},
+      {"seqlist", &make_seqlist_session},
+      {"linklist", &make_linklist_session},
+      {"doublylinklist", &make_doublylinklist_session},
+      {"queue", &make_queue_session},
+      {"deque", &make_deque_session},
   };
   return r;
 }
@@ -737,8 +1072,8 @@ void run_matrix(const std::string& adt) {
 }  // namespace dslib_test
 
 // ============================================================================
-// gtest 入口：stack 矩阵（spec/tests/stack.json，6 个 case）
-// 其余 ADT 由 WP-011 接入后仿照此块增加（见 registry() 处 TODO）。
+// gtest 入口：各 ADT 矩阵（spec/tests/<adt>.json）
+// stack（WP-005）；seqlist / linklist / doublylinklist / queue / deque（WP-005b）。
 // ============================================================================
 
 // ---- DOD3：启动对账——矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5）----
@@ -760,6 +1095,54 @@ TEST(MatrixRunnerStack, SpecVersionReconciliation) {
 TEST(MatrixRunnerStack, AllMatrixCases) {
   try {
     dslib_test::matrix::run_matrix("stack");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- seqlist 矩阵（spec/tests/seqlist.json，13 个 case：8 普通 + 3 BOUNDS +
+// 2 INVALID）----
+TEST(MatrixRunnerSeqList, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("seqlist");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- linklist 矩阵（spec/tests/linklist.json，16 个 case：8 普通 + 6 BOUNDS +
+// 2 INVALID）----
+TEST(MatrixRunnerLinkList, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("linklist");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- doublylinklist 矩阵（spec/tests/doublylinklist.json，13 个 case：
+// 7 普通 + 5 BOUNDS + 1 INVALID）----
+TEST(MatrixRunnerDoublyLinkList, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("doublylinklist");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- queue 矩阵（spec/tests/queue.json，9 个 case：5 普通 + 4 EMPTY）----
+TEST(MatrixRunnerQueue, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("queue");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- deque 矩阵（spec/tests/deque.json，7 个 case：4 普通 + 3 EMPTY）----
+TEST(MatrixRunnerDeque, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("deque");
   } catch (const dslib_test::RunnerError& e) {
     FAIL() << e.what();
   }
