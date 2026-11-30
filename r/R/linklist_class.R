@@ -27,11 +27,11 @@
 #   R 语言没有指针/引用算术，但 environment 是 R 中唯一的引用语义对象：
 #   两个名字指向同一 environment 时，改其一即改其二。利用这一点，
 #   每个结点用一个 environment 表达：字段 data 存元素、字段 next 存
-#   「下一个结点的 environment 引用」——node$next <- other 即建立
-#   与 C++ node->next = other 同构的链接。哑头、尾指针缓存、prev_node
+#   「下一个结点的 environment 引用」——prev$next <- fresh 即建立
+#   与 C++ prev->next = fresh 同构的链接。哑头、尾指针缓存、prev_node
 #   定位遍历均与 C++ 参考实现（cpp/include/ds/linklist.hpp）逐条对应，
-#   仅载体由 unique_ptr 换成 environment（GC 自动回收摘链结点，
-#   无需手动 delete）。
+#   仅载体由 unique_ptr 换成 environment（被摘链的结点失去引用后由
+#   R 的 GC 自动回收，无需手动 delete）。
 #
 # 状态不变量（契约 §2）在本类的对应物：
 #   1. size() == size_（维护字段数，契约 §4 #6 要求 size() O(1)）；
@@ -47,13 +47,12 @@
 #   采用 public method（$size() / $empty() 带括号调用），与 get_at 等其余
 #   词表方法保持同构的调用形态；SPEC_ID 用 active binding（只读类常量）。
 
-#' dslib LinkList: Singly Linked List (R6 class)
-#'
+#' @title dslib LinkList: Singly Linked List
 #' @description R6 类实现的单链表（带头结点的链式存储线性表），行为完全对齐
 #'   五语言共享契约 `spec/containers/linklist.md`（spec_version 1）。方法集：
 #'   `get_at / set_at / insert_at / remove_at / append / size / empty /
-#'   clear / contains`，名称与语义逐条取自契约，与 seqlist 行为契约逐条
-#'   同义（差异仅在复杂度：链式定位靠遍历）。
+#'   clear / contains`，名称与语义逐条取自契约；行为条款与 seqlist 契约
+#'   逐条同义（差异仅在复杂度：链式定位靠遍历）。
 #'
 #' @details 教材对应：严蔚敏《数据结构（C 语言版）》§2.3、王道复习指导
 #'   第 2 章 2.3。
@@ -90,7 +89,7 @@
 #' l$insert_at(0, 0)   # [0, 1, 2]
 #' l$get_at(1)         # 1
 #' l$remove_at(0)      # 返回 0
-#' l$contains(2)       # TRUE
+#' l$contains(2)      # TRUE
 #' @export
 LinkList <- R6::R6Class(
   classname = "dslib.LinkList",
@@ -98,17 +97,24 @@ LinkList <- R6::R6Class(
   # public$clone 自实现（契约 §3 R 条目）。
   cloneable = FALSE,
   public = list(
+    # 构造：哑头结点就位，尾指针指向哑头（契约 §3：new 构造空表）。
+    initialize = function() {
+      private$head_ <- private$new_node(NULL)
+      private$tail_ <- private$head_
+      private$size_ <- 0L
+      invisible(NULL)
+    },
     # 只读返回下标 i 的元素，不改状态。定位 O(n)（沿 next 遍历）。
     # 前置条件：i ∈ [0, size-1]；i > size-1 抛 BOUNDS、i < 0 抛 INVALID。
     get_at = function(i) {
-      self$check_read_index(i)
-      self$prev_node(i)$next$data
+      private$check_read_index(i)
+      private$prev_node(i)$next$data
     },
     # 下标 i 的元素替换为 e，size 不变。定位 O(n) 后原位改写。
     # 前置条件与错误行为同 get_at；先检查后改写（fail before mutate）。
     set_at = function(i, e) {
-      self$check_read_index(i)
-      self$prev_node(i)$next$data <- e
+      private$check_read_index(i)
+      private$prev_node(i)$next$data <- e
       invisible(NULL)
     },
     # 插入：e 成为新下标 i 的元素，原 i 及其后元素右移（改接 next 链），size 增 1。
@@ -116,8 +122,8 @@ LinkList <- R6::R6Class(
     # 前置条件：i ∈ [0, size]（含两端：i==0 头插、i==size 尾插，与 append 等价）；
     # i > size 抛 BOUNDS、i < 0 抛 INVALID；先检查后变更。
     insert_at = function(i, e) {
-      self$check_insert_index(i)
-      prev <- self$prev_node(i)
+      private$check_insert_index(i)
+      prev <- private$prev_node(i)
       # 改接链两步（与 C++ 版 unique_ptr 两步 move 同构，教学要点）：
       #   1) 新结点的 next 接管 prev 原后继的引用；
       #   2) prev 的 next 再接管新结点。两步后链闭合，无断链。
@@ -125,8 +131,7 @@ LinkList <- R6::R6Class(
       fresh$next <- prev$next
       prev$next <- fresh
       if (identical(prev, private$tail_)) {
-        # 插在尾部（i==size）：尾指针缓存后移。
-        private$tail_ <- fresh
+        private$tail_ <- fresh  # 插在尾部（i==size）：尾指针缓存后移
       }
       private$size_ <- private$size_ + 1L
       invisible(NULL)
@@ -136,17 +141,16 @@ LinkList <- R6::R6Class(
     # 前置条件：i ∈ [0, size-1]；越界（含空表任何 i）抛 BOUNDS、负数抛 INVALID；
     # 先检查后变更（fail before mutate）。
     remove_at = function(i) {
-      self$check_read_index(i)
-      prev <- self$prev_node(i)      # 待删结点的前驱
-      target <- prev$next             # 待删结点（check 已保证存在）
-      e <- target$data                # 先取出元素（元素在结点摘链前离开链表）
+      private$check_read_index(i)
+      prev <- private$prev_node(i)  # 待删结点的前驱
+      target <- prev$next           # 待删结点（check 已保证存在）
+      e <- target$data              # 先取出元素（元素在结点摘链前离开链表）
       # 摘链：前驱的 next 跨过待删结点直连其后继；被摘结点失去引用后由
       # R 的 GC 自动回收（对照 C++ 版 unique_ptr 的 RAII 自动析构）。
       prev$next <- target$next
       if (identical(private$tail_, target)) {
         # 删的是尾元素（按结点引用比较，不比较元素值）。
-        # 尾指针缓存回退到前驱（删空时 prev==哑头，自愈）。
-        private$tail_ <- prev
+        private$tail_ <- prev  # 尾指针缓存回退到前驱（删空时 prev==哑头，自愈）
       }
       private$size_ <- private$size_ - 1L
       e
@@ -165,10 +169,11 @@ LinkList <- R6::R6Class(
     },
     # 按值查找（LocateElem 的谓词化）：序列中存在等于 e 的元素返回 TRUE，否则 FALSE。
     # O(n)：沿链顺序比较；空表恒 FALSE，不抛错。显式循环（教学库惯例，避免 sapply）。
+    # 相等判定按值（isTRUE(x == e)）：与 seqlist 一致，对齐契约「按值相等」。
     contains = function(e) {
       cur <- private$head_$next
       while (!is.null(cur)) {
-        if (identical(cur$data, e)) {
+        if (isTRUE(cur$data == e)) {
           return(TRUE)
         }
         cur <- cur$next
@@ -212,7 +217,7 @@ LinkList <- R6::R6Class(
     # 越界（i > size-1，含空表任何 i）→ BOUNDS；负下标 → INVALID；
     # 消息含 "dslib.<CODE>"（errors.json：R 端均 simpleError）。
     check_read_index = function(i) {
-      if (!is.numeric(i) || i != trunc(i)) {
+      if (!is.numeric(i) || length(i) != 1L || is.na(i) || i != trunc(i)) {
         stop("dslib.INVALID: non-integer index in LinkList", call. = FALSE)
       }
       if (i < 0) {
@@ -224,7 +229,7 @@ LinkList <- R6::R6Class(
     },
     # 插入类合法下标 [0, size] 的统一前置检查（i == size 合法：尾插）。
     check_insert_index = function(i) {
-      if (!is.numeric(i) || i != trunc(i)) {
+      if (!is.numeric(i) || length(i) != 1L || is.na(i) || i != trunc(i)) {
         stop("dslib.INVALID: non-integer index in LinkList", call. = FALSE)
       }
       if (i < 0) {
@@ -240,16 +245,17 @@ LinkList <- R6::R6Class(
     # （合法性已由调用方的 check_* 保证）。
     prev_node = function(i) {
       prev <- private$head_
-      for (k in seq_len(i)) {
+      steps <- i
+      while (steps > 0) {
         prev <- prev$next
+        steps <- steps - 1L
       }
       prev
-    }
-  ),
-  private = list(
+    },
     # 新建结点：data 存元素，next 存后继结点的 environment 引用（初始 NULL）。
     # 结点用普通 environment 而非 R6——两字段的结构体，environment 的引用
-    # 语义恰好充当「指针」（文件头教学注释详述此模拟）。
+    # 语义恰好充当「指针」（文件头教学注释详述此模拟）；哑头结点亦复用
+    # 本构造（其 data 永不被读写）。
     new_node = function(e) {
       node <- new.env(parent = emptyenv())
       node$data <- e

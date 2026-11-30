@@ -76,8 +76,8 @@ Stack <- R6::R6Class(
     # 压栈：e 成为新栈顶，size 增 1。均摊 O(1)（list 尾接摊薄）。
     # 前置条件：无；错误行为：无（本版不定义容量上限，契约 §4 #1）。
     push = function(e) {
-      private$items_ <- c(private$items_, e)
       private$size_ <- private$size_ + 1L
+      private$items_[[private$size_]] <- e  # list 载体按位尾接（元素原样入栈，不展开）
       invisible(NULL)
     },
     # 出栈：移除栈顶元素并「返回被移除元素」，size 减 1。O(1)。

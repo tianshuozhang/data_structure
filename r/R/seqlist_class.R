@@ -84,13 +84,13 @@ SeqList <- R6::R6Class(
     # 只读返回下标 i 的元素，不改状态。O(1)（下标直接寻址）。
     # 前置条件：i ∈ [0, size-1]；i > size-1 抛 BOUNDS、i < 0 抛 INVALID。
     get_at = function(i) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       private$items_[[i + 1L]]  # 公开 0-based → R 载体 1-based 的翻译点
     },
     # 下标 i 的元素替换为 e，size 不变。O(1)。
     # 前置条件与错误行为同 get_at；先检查后改写（fail before mutate）。
     set_at = function(i, e) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       private$items_[[i + 1L]] <- e
       invisible(NULL)
     },
@@ -99,7 +99,7 @@ SeqList <- R6::R6Class(
     # 前置条件：i ∈ [0, size]（i==0 头插、i==size 尾插与 append 等价）；
     # i > size 抛 BOUNDS、i < 0 抛 INVALID；先检查后变更。
     insert_at = function(i, e) {
-      self$check_insert_index(i)
+      private$check_insert_index(i)
       # R 惯例：append(x, values, after) 在 after 之后插入；公开下标 i 的
       # 插入位即载体位置 i（1-based 的「第 i 个之后」），故 after = i。
       # i == size 时 after == size，恰为尾插（与 append 等价，契约 §4 #3）。
@@ -112,7 +112,7 @@ SeqList <- R6::R6Class(
     # 前置条件：i ∈ [0, size-1]；越界（含空表任何 i）抛 BOUNDS、负数抛 INVALID；
     # 先检查后变更（fail before mutate）。
     remove_at = function(i) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       # 先取出被移除元素（元素在变更载体前离开顺序表），再左移搬移。
       e <- private$items_[[i + 1L]]
       private$items_ <- private$items_[-(i + 1L)]
@@ -129,9 +129,10 @@ SeqList <- R6::R6Class(
     },
     # 按值查找（LocateElem 的谓词化）：存在与 e 相等的元素返回 TRUE，否则 FALSE。
     # O(n)：顺序扫描；空表恒 FALSE，不抛错。显式循环（教学库惯例，避免 sapply）。
+    # 相等判定按值（isTRUE(x == e)）：与 linklist 一致，对齐契约「按值相等」。
     contains = function(e) {
       for (k in seq_along(private$items_)) {
-        if (identical(private$items_[[k]], e)) {
+        if (isTRUE(private$items_[[k]] == e)) {
           return(TRUE)
         }
       }
@@ -169,7 +170,7 @@ SeqList <- R6::R6Class(
     # 越界（i > size-1，含空表任何 i）→ BOUNDS；负下标 → INVALID；
     # 消息含 "dslib.<CODE>"（errors.json：R 端均 simpleError）。
     check_read_index = function(i) {
-      if (!is.numeric(i) || i != trunc(i)) {
+      if (!is.numeric(i) || length(i) != 1L || is.na(i) || i != trunc(i)) {
         stop("dslib.INVALID: non-integer index in SeqList", call. = FALSE)
       }
       if (i < 0) {
@@ -181,7 +182,7 @@ SeqList <- R6::R6Class(
     },
     # 插入类合法下标 [0, size] 的统一前置检查（i == size 合法：尾插）。
     check_insert_index = function(i) {
-      if (!is.numeric(i) || i != trunc(i)) {
+      if (!is.numeric(i) || length(i) != 1L || is.na(i) || i != trunc(i)) {
         stop("dslib.INVALID: non-integer index in SeqList", call. = FALSE)
       }
       if (i < 0) {

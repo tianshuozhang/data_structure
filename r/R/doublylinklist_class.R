@@ -98,13 +98,13 @@ DoublyLinkList <- R6::R6Class(
     #' （尾端 i=size-1 实际 O(1)，从尾哨兵回走）。
     #' 前置条件：i ∈ [0, size-1]；越界（含空表任何 i）抛 BOUNDS。
     get_at = function(i) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       private$locate_(i)$value
     },
     #' 下标 i 的元素替换为 e，size 不变。O(1)/O(n)（尾端实际 O(1)）。
     #' 前置条件与错误行为同 get_at；先检查后改写（fail before mutate）。
     set_at = function(i, e) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       private$locate_(i)$value <- e
       invisible(self)
     },
@@ -113,7 +113,7 @@ DoublyLinkList <- R6::R6Class(
     #' 前置条件：i ∈ [0, size]（i==size 尾插，与 append 等价）；
     #' i < 0 抛 INVALID、i > size 抛 BOUNDS；先检查后变更。
     insert_at = function(i, e) {
-      self$check_insert_index(i)
+      private$check_insert_index(i)
       # 定位到「新结点的后继」：因有尾哨兵，i == size 时定位到尾哨兵，
       # 尾插无特判（哨兵消灭边界 if 分支）。
       succ <- private$locate_(i)
@@ -132,7 +132,7 @@ DoublyLinkList <- R6::R6Class(
     #' 前置条件：i ∈ [0, size-1]；越界（含空表任何 i）抛 BOUNDS；
     #' 先检查后变更（fail before mutate）。
     remove_at = function(i) {
-      self$check_read_index(i)
+      private$check_read_index(i)
       node <- private$locate_(i)  # 待删结点（哨兵保证其前驱后继恒存在）
       e <- node$value  # 先取出被移除元素（值在结点离开链前取出）
       pred <- node$prev

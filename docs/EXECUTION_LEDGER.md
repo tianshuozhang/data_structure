@@ -32,7 +32,7 @@
 | WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
 |---|---|---|---|---|---|---|
 | WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | done | r/（DESCRIPTION、NAMESPACE、R/dslib-package.R、tests/、.lintr、LICENSE、.github/workflows/r.yml） | 2026-11-30（R CMD check 未在本机验证，无 R；CI 将验证） |
-| WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | doing | r/R/ | 拆为 R1a(stack/seqlist/linklist)+R1b(queue/deque/doublylinklist) 两并行子包；R1b 已验收（2026-11-30，queue/deque/doublylinklist 类+测试齐，无 R 环境人工自查）；R1a 六类文件全落盘、差三个测试文件 |
+| WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | done | r/R/ 六类文件 + r/tests/testthat/ 六测试文件 + NAMESPACE 最小 export | 2026-11-30 R1a/R1b 全验收（无 R 环境人工自查；R1a 顺带发现 R1b 的 self$ 访问私有方法运行时 bug，编排者已修复四处） |
 | WP-R2 | runner | R 矩阵 runner | WP-R1 | todo | r/tests/ | |
 | WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | todo | — | |
 
