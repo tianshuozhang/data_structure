@@ -31,7 +31,7 @@
 | WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
 |---|---|---|---|---|---|---|
 | WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | done | r/（DESCRIPTION、NAMESPACE、R/dslib-package.R、tests/、.lintr、LICENSE、.github/workflows/r.yml） | 2026-11-30（R CMD check 未在本机验证，无 R；CI 将验证） |
-| WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | todo | r/R/ | |
+| WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | doing | r/R/ | 拆为 R1a(stack/seqlist/linklist)+R1b(queue/deque/doublylinklist) 两并行子包 |
 | WP-R2 | runner | R 矩阵 runner | WP-R1 | todo | r/tests/ | |
 | WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | todo | — | |
 
