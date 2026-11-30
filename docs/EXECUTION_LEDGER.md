@@ -23,7 +23,7 @@
 | WP-008 | spec | doublylinklist 契约 + 矩阵 | WP-001 | done | spec/containers/doublylinklist.md, spec/tests/doublylinklist.json | 2026-11-30（验收修正：insert_at i>size INVALID→BOUNDS 对齐 seqlist；矩阵同步改 1 条） |
 | WP-009 | spec | queue 契约 + 矩阵 | WP-001 | done | spec/containers/queue.md, spec/tests/queue.json | 2026-11-30 |
 | WP-010 | spec | deque 契约 + 矩阵 | WP-001 | done | spec/containers/deque.md, spec/tests/deque.json | 2026-11-30 |
-| WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | doing | cpp/include/ds/ | 拆为 011a(seqlist+linklist)/011b(doublylinklist+queue)/011c(deque) 三并行子包；011b/011c 已验收（2026-11-30，构建未在本机验证）；011a seqlist 全到、linklist.hpp 已到、linklist_test.cpp 进行中 |
+| WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | done | cpp/include/ds/{seqlist,linklist,doublylinklist,queue,deque}.hpp + 五个 _test.cpp | 2026-11-30 三子包全部验收（构建未在本机验证，CI 将验证）；011b 验收时发现并保留其 clear() 尾哨兵悬垂 bug 修正（三步所有权迁移） |
 | WP-012 | example+benchmark | M1 examples/ + bench_*（教学演示+CSV） | WP-011 | todo | cpp/examples/ cpp/benchmarks/ | |
 
 ## v0.2 工作包（R 上线 + C++ 发布）
