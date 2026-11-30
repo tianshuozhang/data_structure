@@ -53,7 +53,7 @@
 | WP-M2a | spec | M2 三契约+矩阵（string/sparsematrix/glist，词表外方法一律裁剪留提案） | WP-001 | done | spec/containers/{string,sparsematrix,glist}.md + spec/tests/ 对应三 json（12+16+12 case） | 2026-11-30（词表提案队列已记录：串子串/拼接/比较、KMP 入口 M6、稀疏矩阵二维下标/转置、glist head/tail/depth） |
 | WP-RB1 | lang-impl | Ruby M1 六结构 | WP-RB0 | done | ruby/lib/ds/ 六 .rb + ruby/lib/ds.rb require 更新 + ruby/test/ 六 _test.rb（107 test 方法） | 2026-11-30（无 Ruby 环境人工自查；子 agent 自检发现并修正：next 关键字陷阱→succ、queue 头索引陈旧前缀增长 bug→Array#shift、rubocop ClassLength 超限重构） |
 | WP-PY-RUN | runner | Python 矩阵 runner | WP-PY1 | todo | python/tests/ | |
-| WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | todo | ruby/test/ | |
+| WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | doing | ruby/lib/ds/matrix_runner.rb + ruby/test/matrix_runner_test.rb | |
 | WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | doing | cpp/include/ds/{string,sparsematrix,glist}.hpp + 测试 + runner 接入 | WP-M2-CPP done（2026-11-30，三实现+三测试+runner 三工厂/三注册/三 TEST 块；字典序不变量与词表纪律设计核验通过）；R/Ruby/Python/PHP 按语言序跟进 |
 | WP-PH0 | lang-bootstrap | PHP 脚手架 | WP-001 | todo | php/ | |
 
