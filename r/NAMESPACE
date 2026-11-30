@@ -12,3 +12,11 @@
 export(LinkList)
 export(SeqList)
 export(Stack)
+# WP-R2 (matrix runner): the only exported runner entry. matrix_run() reads
+# spec/tests/<adt>.json and runs every case against the registered R
+# implementation (spec_version reconciliation + op dispatch + out comparison +
+# error assertion + assert_* reserved ops). All other runner internals
+# (json_parse / matrix_registry / session factories / etc.) stay unexported:
+# tests reach them via dslib::: on purpose (white-box checks), and the public
+# surface stays minimal per the NAMESPACE header policy.
+export(matrix_run)

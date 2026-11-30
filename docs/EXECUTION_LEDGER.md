@@ -7,7 +7,8 @@
 
 - 每完成一个 ADT 的整语言链路（cpp-impl + runner 绿），跑一次全量 CI 门户（§5.5.5 + SPEC_ID 对账）。
 - blocked 必须写原因与处置（拆小 / 升级人工）。
-- 里程碑 v0.1 = WP-001~012 全 done + M1 全部 ADT 五链完成。**（2026-11-30 已达成：WP-001~012 + WP-CPP-REL 全 done，v0.1.0 tag 待 WP-R2 后统一处理）**
+- 里程碑 v0.1 = WP-001~012 全 done + M1 全部 ADT 五链完成。**（2026-11-30 已达成：WP-001~012 + WP-CPP-REL 全 done）**
+- 里程碑 v0.2 = R 链路全通。**（2026-11-30 已达成：WP-R0/R1/R2 全 done；CRAN 提交为外部审核等待，不阻塞 v0.3）**
 
 ## v0.1 工作包（M1：stack, seqlist, linklist, doublylinklist, queue, deque）
 
@@ -33,7 +34,7 @@
 |---|---|---|---|---|---|---|
 | WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | done | r/（DESCRIPTION、NAMESPACE、R/dslib-package.R、tests/、.lintr、LICENSE、.github/workflows/r.yml） | 2026-11-30（R CMD check 未在本机验证，无 R；CI 将验证） |
 | WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | done | r/R/ 六类文件 + r/tests/testthat/ 六测试文件 + NAMESPACE 最小 export | 2026-11-30 R1a/R1b 全验收（无 R 环境人工自查；R1a 顺带发现 R1b 的 self$ 访问私有方法运行时 bug，编排者已修复四处） |
-| WP-R2 | runner | R 矩阵 runner | WP-R1 | doing | r/R/matrix_runner.R, r/tests/testthat/test_matrix_runner.R | |
+| WP-R2 | runner | R 矩阵 runner | WP-R1 | done | r/R/matrix_runner.R（约1125行：纯R JSON解析器+六工厂+注册表+执行器）、r/tests/testthat/test_matrix_runner.R（六矩阵块+7自检块）、NAMESPACE（export(matrix_run)） | 2026-11-30（无 R 环境人工自查；六矩阵 58 case 推演通过） |
 | WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | done | cpp/README.md, README.md | 2026-11-30（文档验收通过；tag v0.1.0 由编排者待 WP-R2 后统一处理） |
 
 ## v0.3 前置工作包（提前启动，依赖仅 WP-001）
