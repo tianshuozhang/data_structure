@@ -45,7 +45,17 @@
 
 ## v0.3+ 工作包（Ruby/Python/PHP + M2+，按 §16.6 全量分解规则展开）
 
-（按五链规则在各自里程碑启动时展开登记）
+| WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
+|---|---|---|---|---|---|---|
+| WP-PY0 | lang-bootstrap | Python 包脚手架 | WP-001 | done | python/ | 2026-11-30 |
+| WP-PY1 | lang-impl | Python M1 六结构 | WP-PY0 | doing | python/src/dslib/*.py + tests | |
+| WP-RB0 | lang-bootstrap | Ruby gem 脚手架 | WP-001 | doing | ruby/ | |
+| WP-M2a | spec | M2 三契约+矩阵（string/sparsematrix/glist，词表外方法一律裁剪留提案） | WP-001 | doing | spec/containers/ + spec/tests/ | |
+| WP-RB1 | lang-impl | Ruby M1 六结构 | WP-RB0 | todo | ruby/lib/ds/ | |
+| WP-PY-RUN | runner | Python 矩阵 runner | WP-PY1 | todo | python/tests/ | |
+| WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | todo | ruby/test/ | |
+| WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | todo | — | 按五链展开 |
+| WP-PH0 | lang-bootstrap | PHP 脚手架 | WP-001 | todo | php/ | |
 
 ## blocked 记录
 
