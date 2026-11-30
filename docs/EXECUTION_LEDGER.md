@@ -17,20 +17,20 @@
 | WP-002 | spec | containers/stack.md（七节）+ tests/stack.json | WP-001 | done | spec/containers/stack.md, spec/tests/stack.json | 2026-11-30 |
 | WP-003 | lang-bootstrap | cpp 五件套（CMake+googletest+clang-format/tidy CI） | — | done | cpp/CMakeLists.txt, cpp/tests/placeholder_test.cpp, cpp/.clang-format, .github/workflows/cpp.yml | 2026-11-30（构建未在本机验证，无 cmake；CI 将验证） |
 | WP-004 | cpp-impl | ds::Stack（SPEC_ID+错误码+教学头注释） | WP-002,003 | done | cpp/include/ds/stack.hpp, cpp/tests/stack_test.cpp | 2026-11-30（构建未在本机验证，无编译器；CI 将验证） |
-| WP-005 | runner | C++ JSON 矩阵 runner（out/error/assert_*/spec_version 校验） | WP-002,004 | todo | cpp/tests/matrix_runner.cpp | |
+| WP-005 | runner | C++ JSON 矩阵 runner（out/error/assert_*/spec_version 校验） | WP-002,004 | doing | cpp/tests/matrix_runner.cpp | |
 | WP-006 | spec | seqlist 契约 + 矩阵 | WP-001 | done | spec/containers/seqlist.md, spec/tests/seqlist.json | 2026-11-30（JSON 无本机运行时，人工核对） |
 | WP-007 | spec | linklist 契约 + 矩阵 | WP-001 | done | spec/containers/linklist.md, spec/tests/linklist.json | 2026-11-30（验收修正：负下标 BOUNDS→INVALID 对齐 seqlist，补 2 条 INVALID case） |
 | WP-008 | spec | doublylinklist 契约 + 矩阵 | WP-001 | done | spec/containers/doublylinklist.md, spec/tests/doublylinklist.json | 2026-11-30（验收修正：insert_at i>size INVALID→BOUNDS 对齐 seqlist；矩阵同步改 1 条） |
 | WP-009 | spec | queue 契约 + 矩阵 | WP-001 | done | spec/containers/queue.md, spec/tests/queue.json | 2026-11-30 |
 | WP-010 | spec | deque 契约 + 矩阵 | WP-001 | done | spec/containers/deque.md, spec/tests/deque.json | 2026-11-30 |
-| WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | todo | cpp/include/ds/ | |
+| WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | doing | cpp/include/ds/ | 拆为 011a(seqlist+linklist)/011b(doublylinklist+queue)/011c(deque) 三并行子包；011c 已验收（2026-11-30，构建未在本机验证）；011b 产物已落盘抽检合格待正式报告；011a seqlist 已到、linklist 进行中 |
 | WP-012 | example+benchmark | M1 examples/ + bench_*（教学演示+CSV） | WP-011 | todo | cpp/examples/ cpp/benchmarks/ | |
 
 ## v0.2 工作包（R 上线 + C++ 发布）
 
 | WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
 |---|---|---|---|---|---|---|
-| WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | todo | r/ | |
+| WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | done | r/（DESCRIPTION、NAMESPACE、R/dslib-package.R、tests/、.lintr、LICENSE、.github/workflows/r.yml） | 2026-11-30（R CMD check 未在本机验证，无 R；CI 将验证） |
 | WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | todo | r/R/ | |
 | WP-R2 | runner | R 矩阵 runner | WP-R1 | todo | r/tests/ | |
 | WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | todo | — | |

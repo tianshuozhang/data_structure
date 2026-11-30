@@ -1,0 +1,24 @@
+Package: dslib
+Type: Package
+Title: A Textbook-Grade Data Structure Library for Learners
+Version: 0.0.0.9000
+Authors@R: person(given = "Tianshuo",
+    family = "Zhang",
+    role = c("aut", "cre"),
+    email = "zhangtianshuo@example.com")
+Description: A textbook-grade, teaching-oriented data structure library
+    covering the 408 / Yan Weimin curriculum (linear lists, stacks, queues,
+    trees, graphs, searching and sorting), implemented as R6 classes with
+    reference semantics and clone() support. All structures share one
+    cross-language API contract (see the spec/ directory of the source
+    repository) and one JSON test matrix suite, so behavior stays
+    consistent across the C++, Python, R, Ruby and PHP implementations.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.0)
+Suggests:
+    testthat (>= 3.0.0),
+    lintr,
+    styler
+Config/testthat/edition: 3
+RoxygenNote: 7.3.2

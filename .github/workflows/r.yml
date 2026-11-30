@@ -1,0 +1,84 @@
+name: r
+
+# R 包 CI：R CMD check + lintr + styler 格式检查（docs/开发文档.md §5.5.2 / §5.5.5）
+# 标准模式：r-lib/actions v2（setup-r-dependencies + rcmdcheck 包裹）。
+
+on:
+  push:
+    paths:
+      - "r/**"
+      - ".github/workflows/r.yml"
+  pull_request:
+    paths:
+      - "r/**"
+      - ".github/workflows/r.yml"
+
+defaults:
+  run:
+    working-directory: r
+
+jobs:
+  r-cmd-check:
+    name: R CMD check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          working-directory: r
+          upload-snapshots: false
+
+  lint:
+    name: lintr (assignment / snake_case / seq / object_usage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r
+          needs: lint
+
+      - name: Lint (r/.lintr 配置，error 级即 fail)
+        run: Rscript -e 'lintr::lint_package(".")'
+
+  format-check:
+    name: styler --check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: r
+          needs: styler
+
+      - name: Check formatting (styler tidyverse style，差异即 fail)
+        run: Rscript -e 'styler::style_pkg(".", dry = "fail")'

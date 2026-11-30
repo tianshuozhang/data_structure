@@ -1,0 +1,21 @@
+# lintr configuration for the dslib R package.
+#
+# Per docs/开发文档.md §5.5.2 (R 分则), the CI lint gate enforces:
+#   assignment_linter  — force `<-` assignment (never `=`)
+#   snake_case_linter  — snake_case naming for objects/functions
+#   seq_linter         — forbid `1:length(x)` (the classic 1:0 bug); use seq_along()
+#   object_usage_linter — catch undefined/unreferenced local objects
+#
+# Error level = CI fails on hits. The remaining default linters run at
+# warning level (do not block merge; findings require a review comment),
+# per §5.5.5.
+
+linters: linters_with_defaults(
+  assignment_linter = assignment_linter(),
+  snake_case_linter = snake_case_linter(),
+  seq_linter = seq_linter(),
+  object_usage_linter = object_usage_linter()
+)
+
+# No exclusions needed: lintr only inspects .R/.Rmd sources; man/ holds
+# roxygen2-generated Rd files and no R code exists there.
