@@ -1,0 +1,58 @@
+name: cpp
+
+on:
+  push:
+    paths:
+      - "cpp/**"
+      - ".github/workflows/cpp.yml"
+  pull_request:
+    paths:
+      - "cpp/**"
+      - ".github/workflows/cpp.yml"
+
+defaults:
+  run:
+    working-directory: cpp
+
+jobs:
+  build-and-test:
+    name: build + ctest (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Run tests (ctest)
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  format-check:
+    name: clang-format --dry-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: Check formatting (error on diff)
+        # 只检查源码文件；include/ds 当前仅含 README，实现头文件就绪后自动纳入
+        run: find include tests \( -name '*.hpp' -o -name '*.cpp' \) | xargs -r clang-format --dry-run --Werror
+
+  # clang-tidy lint 门禁（spec §5.5.2：readability-*/bugprone-*/modernize-* 子集）。
+  # 启用条件：include/ds 出现实现头文件后取消注释并调整文件匹配。
+  # 当前脚手架阶段无实现源码，clang-tidy 无检查对象，故仅留骨架。
+  # tidy:
+  #   name: clang-tidy
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Install clang-tidy
+  #       run: sudo apt-get update && sudo apt-get install -y clang-tidy
+  #     - name: Configure (export compile_commands.json)
+  #       run: cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+  #     - name: Run clang-tidy
+  #       run: clang-tidy -p build tests/*.cpp include/ds/*.hpp

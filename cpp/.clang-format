@@ -1,0 +1,6 @@
+# dslib C++ 格式规范（spec §5.5.2 C++ 分则）
+# 基于 LLVM 风格：2 空格缩进、100 列、指针左对齐
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 100
+PointerAlignment: Left

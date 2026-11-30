@@ -1,0 +1,46 @@
+{
+  "spec_version": 1,
+  "format": "dslib.<CODE>",
+  "codes": {
+    "EMPTY": {
+      "description": "对空结构执行需要元素的操作（pop on empty stack 等）",
+      "cpp": "std::out_of_range",
+      "python": "IndexError",
+      "r": "simpleError",
+      "ruby": "RuntimeError",
+      "php": "OutOfRangeException"
+    },
+    "BOUNDS": {
+      "description": "下标越界（get_at/set_at/insert_at/remove_at 等）",
+      "cpp": "std::out_of_range",
+      "python": "IndexError",
+      "r": "simpleError",
+      "ruby": "RuntimeError",
+      "php": "OutOfRangeException"
+    },
+    "KEY_EXISTS": {
+      "description": "向有序/键值结构插入已存在的键",
+      "cpp": "std::invalid_argument",
+      "python": "ValueError",
+      "r": "simpleError",
+      "ruby": "RuntimeError",
+      "php": "InvalidArgumentException"
+    },
+    "NOT_FOUND": {
+      "description": "erase/find-by-key 目标键不存在（按契约定义抛错的场景）",
+      "cpp": "std::out_of_range",
+      "python": "KeyError",
+      "r": "simpleError",
+      "ruby": "KeyError",
+      "php": "OutOfRangeException"
+    },
+    "INVALID": {
+      "description": "非法参数（如 insert_at 负参数、非法初始容量）",
+      "cpp": "std::invalid_argument",
+      "python": "ValueError",
+      "r": "simpleError",
+      "ruby": "ArgumentError",
+      "php": "InvalidArgumentException"
+    }
+  }
+}

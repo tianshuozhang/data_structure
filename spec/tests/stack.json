@@ -1,0 +1,72 @@
+{
+  "adt": "stack",
+  "spec_version": 1,
+  "cases": [
+    {
+      "ops": [
+        ["empty"],
+        ["push", 1],
+        ["size"],
+        ["push", 2],
+        ["assert_items", [1, 2]],
+        ["top"],
+        ["pop"],
+        ["assert_size", 1],
+        ["assert_items", [1]],
+        ["pop"],
+        ["empty"]
+      ],
+      "out": [true, null, 1, null, null, 2, 2, null, null, 1, true]
+    },
+    {
+      "ops": [
+        ["push", 10],
+        ["push", 20],
+        ["push", 30],
+        ["assert_size", 3],
+        ["assert_items", [10, 20, 30]],
+        ["top"],
+        ["pop"],
+        ["pop"],
+        ["pop"],
+        ["assert_size", 0]
+      ],
+      "out": [null, null, null, null, null, 30, 30, 20, 10, null]
+    },
+    {
+      "ops": [
+        ["push", "a"],
+        ["push", "b"],
+        ["assert_items", ["a", "b"]],
+        ["top"],
+        ["pop"],
+        ["size"]
+      ],
+      "out": [null, null, null, "b", "b", 1]
+    },
+    {
+      "ops": [
+        ["push", 3],
+        ["push", 4],
+        ["clear"],
+        ["size"],
+        ["empty"]
+      ],
+      "out": [null, null, null, 0, true]
+    },
+    {
+      "ops": [
+        ["pop"]
+      ],
+      "error": "EMPTY"
+    },
+    {
+      "ops": [
+        ["push", 7],
+        ["clear"],
+        ["top"]
+      ],
+      "error": "EMPTY"
+    }
+  ]
+}

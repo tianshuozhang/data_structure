@@ -1,0 +1,44 @@
+# EXECUTION_LEDGER — 执行状态注册表（唯一进度事实源）
+
+> 依据《开发文档.md》§16。状态：todo / doing / done / blocked。
+> DOD 核对时间填 YYYY-MM-DD。编排循环：取拓扑序最前的 todo → 生成任务单 → 派发 → DOD 验收 → 回写本表。
+
+## 使用说明
+
+- 每完成一个 ADT 的整语言链路（cpp-impl + runner 绿），跑一次全量 CI 门户（§5.5.5 + SPEC_ID 对账）。
+- blocked 必须写原因与处置（拆小 / 升级人工）。
+- 里程碑 v0.1 = WP-001~012 全 done + M1 全部 ADT 五链完成。
+
+## v0.1 工作包（M1：stack, seqlist, linklist, doublylinklist, queue, deque）
+
+| WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
+|---|---|---|---|---|---|---|
+| WP-001 | spec | 00-naming.md + errors.json + tests/FORMAT.md | — | done | spec/00-naming.md, spec/errors.json, spec/tests/FORMAT.md | 2026-11-30 |
+| WP-002 | spec | containers/stack.md（七节）+ tests/stack.json | WP-001 | done | spec/containers/stack.md, spec/tests/stack.json | 2026-11-30 |
+| WP-003 | lang-bootstrap | cpp 五件套（CMake+googletest+clang-format/tidy CI） | — | done | cpp/CMakeLists.txt, cpp/tests/placeholder_test.cpp, cpp/.clang-format, .github/workflows/cpp.yml | 2026-11-30（构建未在本机验证，无 cmake；CI 将验证） |
+| WP-004 | cpp-impl | ds::Stack（SPEC_ID+错误码+教学头注释） | WP-002,003 | todo | cpp/include/ds/stack.hpp | |
+| WP-005 | runner | C++ JSON 矩阵 runner（out/error/assert_*/spec_version 校验） | WP-002,004 | todo | cpp/tests/matrix_runner.cpp | |
+| WP-006 | spec | seqlist 契约 + 矩阵 | WP-001 | todo | spec/ | |
+| WP-007 | spec | linklist 契约 + 矩阵 | WP-001 | todo | spec/ | |
+| WP-008 | spec | doublylinklist 契约 + 矩阵 | WP-001 | todo | spec/ | |
+| WP-009 | spec | queue 契约 + 矩阵 | WP-001 | todo | spec/ | |
+| WP-010 | spec | deque 契约 + 矩阵 | WP-001 | todo | spec/ | |
+| WP-011 | cpp-impl | M1 其余 5 个 C++ 实现 | WP-005,006..010 | todo | cpp/include/ds/ | |
+| WP-012 | example+benchmark | M1 examples/ + bench_*（教学演示+CSV） | WP-011 | todo | cpp/examples/ cpp/benchmarks/ | |
+
+## v0.2 工作包（R 上线 + C++ 发布）
+
+| WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
+|---|---|---|---|---|---|---|
+| WP-R0 | lang-bootstrap | R 包脚手架（DESCRIPTION/R/tests/lintr/styler CI，R CMD check 空） | WP-001 | todo | r/ | |
+| WP-R1 | lang-impl | R M1 六结构（R6+SPEC_ID+clone） | WP-R0, WP-011 | todo | r/R/ | |
+| WP-R2 | runner | R 矩阵 runner | WP-R1 | todo | r/tests/ | |
+| WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | todo | — | |
+
+## v0.3+ 工作包（Ruby/Python/PHP + M2+，按 §16.6 全量分解规则展开）
+
+（按五链规则在各自里程碑启动时展开登记）
+
+## blocked 记录
+
+（无）
