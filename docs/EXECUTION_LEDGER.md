@@ -7,7 +7,7 @@
 
 - 每完成一个 ADT 的整语言链路（cpp-impl + runner 绿），跑一次全量 CI 门户（§5.5.5 + SPEC_ID 对账）。
 - blocked 必须写原因与处置（拆小 / 升级人工）。
-- 里程碑 v0.1 = WP-001~012 全 done + M1 全部 ADT 五链完成。
+- 里程碑 v0.1 = WP-001~012 全 done + M1 全部 ADT 五链完成。**（2026-11-30 已达成：WP-001~012 + WP-CPP-REL 全 done，v0.1.0 tag 待 WP-R2 后统一处理）**
 
 ## v0.1 工作包（M1：stack, seqlist, linklist, doublylinklist, queue, deque）
 
