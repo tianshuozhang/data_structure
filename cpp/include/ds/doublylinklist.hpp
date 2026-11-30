@@ -37,8 +37,8 @@
 //     head_ 哨兵的 unique_ptr 链在析构时自动递归释放全部结点（含尾哨兵）；
 //   - prev 用 Node* 裸指针：只作只读回指（找前驱），不持有所有权——即
 //     「unique_ptr 链持有、prev 裸指针只读回指，所有权单向」的教学设计；
-//   - clear() 通过置 head_->next = nullptr（接管链的 unique_ptr 出作用域）一次性
-//     释放全部元素结点，再把头尾哨兵重新互指，恢复空表不变量。
+//   - clear() 先把尾哨兵所有权移出链暂存，再置 head_->next = nullptr 一次性
+//     释放全部元素结点（RAII 递归析构），最后把尾哨兵挂回、头尾重新互指。
 //
 // 契约：spec/containers/doublylinklist.md @ spec_version 1（SPEC_ID 见类内常量）。
 
@@ -174,10 +174,19 @@ public:
   // 空返回真，否则假。O(1)。只读观测，noexcept（契约 §2 不变量 3）。
   bool empty() const noexcept { return size_ == 0; }
 
-  // 清空全部元素，size == 0。O(1)/O(n)：置 head_->next 为空触发逐结点析构遍历。
+  // 清空全部元素，size == 0。O(1)/O(n)：元素结点沿 unique_ptr 链逐个析构。
+  // 注意：尾哨兵结点本身由链（最后一个结点的 next）所有，若直接置
+  // head_->next 为空会把尾哨兵一并析构、tail_ 变悬垂——必须先把尾哨兵的
+  // 所有权移出链暂存，释放元素链后再挂回。
   void clear() {
-    head_->next = nullptr;    // unique_ptr 链整体释放全部元素结点（RAII 递归析构）
-    tail_->prev = head_.get();  // 头尾哨兵重新互指，恢复空表不变量
+    // 1) 暂存尾哨兵所有权：tail_->prev 是最后一个结点（空表时即头哨兵），
+    //    其 next 持有尾哨兵；move 出链后，元素链末端的 next 为空。
+    std::unique_ptr<Node> tail_guard = std::move(tail_->prev->next);
+    // 2) 释放全部元素结点：链在最后一个元素处自然终止（其 next 已空）。
+    head_->next = nullptr;
+    // 3) 尾哨兵挂回头哨兵，头尾重新互指，恢复空表不变量。
+    head_->next = std::move(tail_guard);
+    tail_->prev = head_.get();
     size_ = 0;
   }
 
