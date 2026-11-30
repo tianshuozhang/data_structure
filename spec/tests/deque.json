@@ -1,0 +1,19 @@
+{"adt":"deque","spec_version":1,"cases":[
+  {"ops":[["push_back",1],["push_back",2],["push_front",0],["assert_size",3],
+          ["assert_items",[0,1,2]],["pop_front"],["assert_size",2],["pop_back"],
+          ["assert_items",[1]]],
+   "out":[null,null,null,null,null,0,null,2,null]},
+  {"ops":[["push_front",2],["push_back",3],["push_front",1],["push_back",4],
+          ["assert_items",[1,2,3,4]],["pop_back"],["pop_front"],["assert_items",[2,3]],
+          ["push_back",5],["pop_front"],["pop_back"],["assert_items",[3]],
+          ["clear"],["empty"],["size"]],
+   "out":[null,null,null,null,null,4,1,null,null,2,5,null,null,true,0]},
+  {"ops":[["push_back",7],["pop_back"],["push_front",8],["pop_front"],["empty"],["size"]],
+   "out":[null,7,null,8,true,0]},
+  {"ops":[["push_front",1],["push_back",2],["push_front",0],["size"],["empty"],
+          ["pop_front"],["pop_back"],["pop_front"],["assert_size",0]],
+   "out":[null,null,null,3,false,0,2,1,null]},
+  {"ops":[["pop_front"]],"error":"EMPTY"},
+  {"ops":[["push_back",1],["pop_back"],["pop_back"]],"error":"EMPTY"},
+  {"ops":[["push_front",1],["pop_front"],["pop_front"]],"error":"EMPTY"}
+]}

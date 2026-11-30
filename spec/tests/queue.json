@@ -1,0 +1,99 @@
+{
+  "adt": "queue",
+  "spec_version": 1,
+  "cases": [
+    {
+      "ops": [
+        ["empty"],
+        ["enqueue", 1],
+        ["size"],
+        ["enqueue", 2],
+        ["assert_items", [1, 2]],
+        ["front"],
+        ["dequeue"],
+        ["assert_size", 1],
+        ["assert_items", [2]],
+        ["dequeue"],
+        ["empty"]
+      ],
+      "out": [true, null, 1, null, null, 1, 1, null, null, 2, true]
+    },
+    {
+      "ops": [
+        ["enqueue", 10],
+        ["enqueue", 20],
+        ["enqueue", 30],
+        ["assert_size", 3],
+        ["assert_items", [10, 20, 30]],
+        ["front"],
+        ["dequeue"],
+        ["dequeue"],
+        ["dequeue"],
+        ["assert_size", 0]
+      ],
+      "out": [null, null, null, null, null, 10, 10, 20, 30, null]
+    },
+    {
+      "ops": [
+        ["enqueue", 1],
+        ["dequeue"],
+        ["enqueue", 2],
+        ["enqueue", 3],
+        ["dequeue"],
+        ["front"],
+        ["assert_items", [3]],
+        ["size"]
+      ],
+      "out": [null, 1, null, null, 2, 3, null, 1]
+    },
+    {
+      "ops": [
+        ["enqueue", "a"],
+        ["enqueue", "b"],
+        ["assert_items", ["a", "b"]],
+        ["front"],
+        ["dequeue"],
+        ["size"]
+      ],
+      "out": [null, null, null, "a", "a", 1]
+    },
+    {
+      "ops": [
+        ["enqueue", 3],
+        ["enqueue", 4],
+        ["clear"],
+        ["size"],
+        ["empty"]
+      ],
+      "out": [null, null, null, 0, true]
+    },
+    {
+      "ops": [
+        ["dequeue"]
+      ],
+      "error": "EMPTY"
+    },
+    {
+      "ops": [
+        ["front"]
+      ],
+      "error": "EMPTY"
+    },
+    {
+      "ops": [
+        ["enqueue", 7],
+        ["clear"],
+        ["front"]
+      ],
+      "error": "EMPTY"
+    },
+    {
+      "ops": [
+        ["enqueue", 5],
+        ["dequeue"],
+        ["dequeue"]
+      ],
+      "error": "EMPTY"
+    }
+  ]
+}

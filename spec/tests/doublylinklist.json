@@ -1,0 +1,126 @@
+{
+  "adt": "doublylinklist",
+  "spec_version": 1,
+  "cases": [
+    {
+      "ops": [
+        ["empty"],
+        ["append", 1],
+        ["append", 2],
+        ["insert_at", 0, 0],
+        ["assert_size", 3],
+        ["assert_items", [0, 1, 2]],
+        ["get_at", 0],
+        ["get_at", 2],
+        ["remove_at", 2],
+        ["assert_size", 2],
+        ["assert_items", [0, 1]]
+      ],
+      "out": [true, null, null, null, null, null, 0, 2, 2, null, null]
+    },
+    {
+      "ops": [
+        ["append", 10],
+        ["append", 20],
+        ["append", 30],
+        ["insert_at", 1, 15],
+        ["assert_items", [10, 15, 20, 30]],
+        ["set_at", 2, 25],
+        ["get_at", 2],
+        ["remove_at", 1],
+        ["assert_items", [10, 25, 30]],
+        ["size"],
+        ["contains", 25],
+        ["contains", 99]
+      ],
+      "out": [null, null, null, null, null, null, 25, 15, null, 3, true, false]
+    },
+    {
+      "ops": [
+        ["insert_at", 0, 5],
+        ["assert_size", 1],
+        ["remove_at", 0],
+        ["empty"]
+      ],
+      "out": [null, null, 5, true]
+    },
+    {
+      "ops": [
+        ["append", "a"],
+        ["append", "b"],
+        ["assert_items", ["a", "b"]],
+        ["get_at", 1],
+        ["remove_at", 1],
+        ["size"]
+      ],
+      "out": [null, null, null, "b", "b", 1]
+    },
+    {
+      "ops": [
+        ["append", 3],
+        ["append", 4],
+        ["clear"],
+        ["size"],
+        ["empty"]
+      ],
+      "out": [null, null, null, 0, true]
+    },
+    {
+      "ops": [
+        ["append", 7],
+        ["remove_at", 0],
+        ["assert_size", 0],
+        ["contains", 7]
+      ],
+      "out": [null, 7, null, false]
+    },
+    {
+      "ops": [
+        ["get_at", 0]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["get_at", 1]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["set_at", 1, 2]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["remove_at", 1]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["insert_at", -1, 5]
+      ],
+      "error": "INVALID"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["insert_at", 3, 5]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 8],
+        ["clear"],
+        ["get_at", 0]
+      ],
+      "error": "BOUNDS"
+    }
+  ]
+}

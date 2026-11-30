@@ -1,0 +1,154 @@
+{
+  "adt": "linklist",
+  "spec_version": 1,
+  "cases": [
+    {
+      "ops": [
+        ["empty"],
+        ["append", 1],
+        ["size"],
+        ["append", 2],
+        ["assert_size", 2],
+        ["assert_items", [1, 2]],
+        ["get_at", 0],
+        ["get_at", 1],
+        ["empty"]
+      ],
+      "out": [true, null, 1, null, null, null, 1, 2, false]
+    },
+    {
+      "ops": [
+        ["append", 10],
+        ["append", 20],
+        ["append", 30],
+        ["assert_items", [10, 20, 30]],
+        ["insert_at", 0, 5],
+        ["assert_items", [5, 10, 20, 30]],
+        ["insert_at", 2, 15],
+        ["assert_items", [5, 10, 15, 20, 30]],
+        ["insert_at", 5, 40],
+        ["assert_size", 6],
+        ["assert_items", [5, 10, 15, 20, 30, 40]]
+      ],
+      "out": [null, null, null, null, null, null, null, null, null, null, null]
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["append", 2],
+        ["append", 3],
+        ["remove_at", 1],
+        ["assert_items", [1, 3]],
+        ["assert_size", 2],
+        ["remove_at", 0],
+        ["assert_items", [3]],
+        ["remove_at", 0],
+        ["empty"],
+        ["size"]
+      ],
+      "out": [null, null, null, 2, null, null, 1, null, 3, true, 0]
+    },
+    {
+      "ops": [
+        ["append", "a"],
+        ["append", "b"],
+        ["set_at", 1, "c"],
+        ["assert_items", ["a", "c"]],
+        ["get_at", 1],
+        ["size"]
+      ],
+      "out": [null, null, null, null, "c", 2]
+    },
+    {
+      "ops": [
+        ["append", 3],
+        ["append", 4],
+        ["clear"],
+        ["size"],
+        ["empty"],
+        ["append", 7],
+        ["assert_items", [7]]
+      ],
+      "out": [null, null, null, 0, true, null, null]
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["append", 2],
+        ["append", 3],
+        ["contains", 2],
+        ["contains", 9],
+        ["contains", 1],
+        ["contains", 3]
+      ],
+      "out": [null, null, null, true, false, true, true]
+    },
+    {
+      "ops": [
+        ["contains", 1]
+      ],
+      "out": [false]
+    },
+    {
+      "ops": [
+        ["get_at", 0]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["get_at", 1]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["set_at", 5, 2]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["insert_at", 2, 1]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["insert_at", 2, 2]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["remove_at", 0]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["remove_at", 1]
+      ],
+      "error": "BOUNDS"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["append", 2],
+        ["get_at", -1]
+      ],
+      "error": "INVALID"
+    },
+    {
+      "ops": [
+        ["append", 1],
+        ["insert_at", -1, 9]
+      ],
+      "error": "INVALID"
+    }
+  ]
+}
