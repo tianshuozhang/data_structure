@@ -1,0 +1,44 @@
+name: ruby
+
+# Ruby gem CI：rubocop（Layout/Style autocorrect 差异即 fail + Metrics/Lint error 级）
+# + minitest。
+# （docs/开发文档.md §5.5.2 Ruby 分则 / §5.5.5 CI 门禁表 Ruby 行）
+# 矩阵 3.2 + 3.x 双版本：3.2 对齐 .rubocop.yml TargetRubyVersion 与 gemspec
+# required_ruby_version 下界，3.x 跟踪最新稳定版（自选注明）。
+
+on:
+  push:
+    paths:
+      - "ruby/**"
+      - ".github/workflows/ruby.yml"
+  pull_request:
+    paths:
+      - "ruby/**"
+      - ".github/workflows/ruby.yml"
+
+defaults:
+  run:
+    working-directory: ruby
+
+jobs:
+  lint-and-test:
+    name: rubocop + minitest (ruby-${{ matrix.ruby-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.2", "3.3"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+          bundler-cache: true
+          working-directory: ruby
+
+      - name: Lint (rubocop，Layout/Style + Metrics/Lint error 级即 fail)
+        run: bundle exec rubocop
+
+      - name: Test (minitest)
+        run: bundle exec rake test
