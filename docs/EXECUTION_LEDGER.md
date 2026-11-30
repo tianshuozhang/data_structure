@@ -54,7 +54,7 @@
 | WP-RB1 | lang-impl | Ruby M1 六结构 | WP-RB0 | doing | ruby/lib/ds/ | |
 | WP-PY-RUN | runner | Python 矩阵 runner | WP-PY1 | todo | python/tests/ | |
 | WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | todo | ruby/test/ | |
-| WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | doing | cpp/include/ds/{string,sparsematrix,glist}.hpp + 测试 + runner 接入 | WP-M2-CPP 已派发（含 runner 三工厂接入）；R/Ruby/Python/PHP 按语言序跟进 |
+| WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | doing | cpp/include/ds/{string,sparsematrix,glist}.hpp + 测试 + runner 接入 | WP-M2-CPP done（2026-11-30，三实现+三测试+runner 三工厂/三注册/三 TEST 块；字典序不变量与词表纪律设计核验通过）；R/Ruby/Python/PHP 按语言序跟进 |
 | WP-PH0 | lang-bootstrap | PHP 脚手架 | WP-001 | todo | php/ | |
 
 ## blocked 记录

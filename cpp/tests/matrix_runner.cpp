@@ -18,15 +18,20 @@
 //     比对——以此区分「真的抛了错」与「返回值碰巧等于预期」（FORMAT.md §4）。
 //
 // 本文件注册 stack（WP-005）；seqlist / linklist / doublylinklist / queue / deque
-// 五结构由 WP-005b 接入完毕——六结构矩阵链路全线贯通（各工厂见 make_*_session）。
+// 五结构由 WP-005b 接入完毕——六结构矩阵链路全线贯通；M2 三结构 string /
+// sparsematrix / glist（WP-M2-CPP）按同一三步接入——九结构全注册（各工厂见
+// make_*_session）。
 
 #include "ds/stack.hpp"
 
 #include "ds/deque.hpp"
 #include "ds/doublylinklist.hpp"
+#include "ds/glist.hpp"
 #include "ds/linklist.hpp"
 #include "ds/queue.hpp"
 #include "ds/seqlist.hpp"
+#include "ds/sparsematrix.hpp"
+#include "ds/string.hpp"
 
 #include <gtest/gtest.h>
 
@@ -813,9 +818,281 @@ AdtSession make_deque_session() {
   return session;
 }
 
+// ============================================================================
+// M2 三结构会话工厂（WP-M2-CPP）：string / sparsematrix / glist
+//（同样按「工厂 + 注册行 + TEST 块」三步接入，参考 make_seqlist_session 写法）
+// ============================================================================
+
+// string 会话工厂（契约 string.md §4 九方法 / §5 规范顺序 = 下标正序）。
+// 矩阵字符值用短字符串承载（"a" 等，契约 §7）而 C++ 实现元素载体为 char
+//（string.hpp 载体取舍注记）——本工厂承担「短字符串 ↔ char」的跨形态转换：
+// 入参短字符串取唯一字符（非单字符短字符串属矩阵缺陷，校验后报 RunnerError），
+// 出参 char 包装回短字符串（json::Value 的 Str 形态，与矩阵 out 对账）。
+AdtSession make_string_session() {
+  auto str = std::make_shared<ds::Str>();
+
+  AdtSession session;
+  session.spec_id = ds::Str::SPEC_ID;
+
+  session.size = [str] { return str->size(); };
+
+  // 规范顺序快照（字符正序，string.md §5）：逐下标 get_at 收集为
+  // 「单字符短字符串」数组（与矩阵 assert_items 的 ["a","b"] 形态对齐）。
+  session.items = [str] {
+    std::vector<Value> items;
+    const int n = static_cast<int>(str->size());
+    for (int i = 0; i < n; ++i) {
+      items.push_back(Value::str(std::string(1, str->get_at(i))));
+    }
+    return items;
+  };
+
+  // 短字符串（矩阵元素承载）→ char（实现元素承载）：长度必须恰为 1
+  //（「一元一字符」的矩阵侧形态约束；违者属矩阵缺陷而非 ADT 错误）。
+  auto char_arg = [](const Value& v) -> char {
+    if (v.kind != Value::Kind::Str || v.str_v.size() != 1) {
+      throw RunnerError("string: element argument must be a single-character string");
+    }
+    return v.str_v[0];
+  };
+
+  session.call = [str, char_arg](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      // char → 短字符串（矩阵观测形态）。
+      return Value::str(std::string(1, str->get_at(static_cast<int>(args[0].int_v))));
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      str->set_at(static_cast<int>(args[0].int_v), char_arg(args[1]));
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      str->insert_at(static_cast<int>(args[0].int_v), char_arg(args[1]));
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      return Value::str(std::string(1, str->remove_at(static_cast<int>(args[0].int_v))));
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      str->append(char_arg(args[0]));
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(str->contains(char_arg(args[0])));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(str->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(str->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      str->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("string: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// sparsematrix 会话工厂（契约 sparsematrix.md §4 九方法 / §5 规范顺序 =
+// 三元组 (row, col) 字典序严格递增）。矩阵三元组用 [row, col, value] 整数数组
+// 承载而 C++ 实现单项为 ds::Triple 聚合体——本工厂承担两形态的互转：
+// 入参 [r,c,v] 数组 → Triple（结构非法属矩阵缺陷，校验后报 RunnerError）；
+// get_at/remove_at 返回 Triple → [r,c,v] 数组（与矩阵 out / assert_items 的
+// [[r,c,v],...] 形态对齐，任务单 DOD #4 的转数组要求）。
+AdtSession make_sparsematrix_session() {
+  auto matrix = std::make_shared<ds::SparseMatrix>();
+
+  AdtSession session;
+  session.spec_id = ds::SparseMatrix::SPEC_ID;
+
+  session.size = [matrix] { return matrix->size(); };
+
+  // Triple → [row, col, value] 整数数组（矩阵比对形态）；get_at 返回的
+  // const Triple& 被拷入 Value（函数返回临时拷贝，无悬垂）。
+  auto triple_to_value = [](const ds::Triple& t) -> Value {
+    std::vector<Value> triple;
+    triple.push_back(Value::integer(t.row));
+    triple.push_back(Value::integer(t.col));
+    triple.push_back(Value::integer(t.value));
+    return Value::array(std::move(triple));
+  };
+
+  // 规范顺序快照（字典序三元组表，sparsematrix.md §5）：逐下标 get_at。
+  session.items = [matrix, triple_to_value] {
+    std::vector<Value> items;
+    const int n = static_cast<int>(matrix->size());
+    for (int i = 0; i < n; ++i) {
+      items.push_back(triple_to_value(matrix->get_at(i)));
+    }
+    return items;
+  };
+
+  // 矩阵 [r,c,v] 数组 → ds::Triple（结构形态校验：恰三整数；坐标/值的
+  // 语义合法性由实现校验并抛 INVALID——error case 的断言对象）。
+  auto triple_arg = [](const Value& v) -> ds::Triple {
+    if (v.kind != Value::Kind::Arr || v.arr_v.size() != 3 ||
+        v.arr_v[0].kind != Value::Kind::Int || v.arr_v[1].kind != Value::Kind::Int ||
+        v.arr_v[2].kind != Value::Kind::Int) {
+      throw RunnerError("sparsematrix: triple argument must be [row, col, value] integers");
+    }
+    return ds::Triple{static_cast<int>(v.arr_v[0].int_v), static_cast<int>(v.arr_v[1].int_v),
+                      static_cast<int>(v.arr_v[2].int_v)};
+  };
+
+  session.call = [matrix, triple_to_value, triple_arg](const std::string& method,
+                                                       const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      return triple_to_value(matrix->get_at(static_cast<int>(args[0].int_v)));
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      matrix->set_at(static_cast<int>(args[0].int_v), triple_arg(args[1]));
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      matrix->insert_at(static_cast<int>(args[0].int_v), triple_arg(args[1]));
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      return triple_to_value(matrix->remove_at(static_cast<int>(args[0].int_v)));
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      matrix->append(triple_arg(args[0]));
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(matrix->contains(triple_arg(args[0])));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(matrix->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(matrix->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      matrix->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("sparsematrix: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// glist 会话工厂（契约 glist.md §4 九方法 / §5 规范顺序 = 顶层下标正序）。
+// 矩阵值域不含对象（FORMAT.md §2），本版矩阵 ops 的元素参数仅允许整数原子
+//（契约 §4 补充约定：子表不可作为参数出现在矩阵 ops 中）——故本工厂的元素
+// 参数一律按原子元素装载：整数 → atom_element(int)。矩阵无子表参数/子表观测
+// 的 case（子表观测属 runner 深度观测扩展后的增强项，契约 §7）。
+AdtSession make_glist_session() {
+  auto glist = std::make_shared<ds::GList>();
+
+  AdtSession session;
+  session.spec_id = ds::GList::SPEC_ID;
+
+  session.size = [glist] { return glist->size(); };
+
+  // 规范顺序快照（顶层下标正序，glist.md §5）：本版矩阵 assert_items 的预期值
+  // 均为纯原子数组（FORMAT.md §2 同质数组约束），快照按「原子 → 整数、
+  // 子表 → null 哨兵」收集（glist.md §5 顶层快照形态；本版矩阵不出现子表项，
+  // 该分支为口径完备性保留）。
+  session.items = [glist] {
+    std::vector<Value> items;
+    const int n = static_cast<int>(glist->size());
+    for (int i = 0; i < n; ++i) {
+      ds::GListElement e = glist->get_at(i);
+      if (e.is_atom) {
+        items.push_back(Value::integer(e.atom));
+      } else {
+        items.push_back(Value::null_value());  // 子表哨兵（glist.md §5）
+      }
+    }
+    return items;
+  };
+
+  session.call = [glist](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "get_at") {
+      require_args(method, args, 1);
+      ds::GListElement e = glist->get_at(static_cast<int>(args[0].int_v));
+      // 原子 → 整数（矩阵观测形态）；子表 → null 哨兵（矩阵值域不含对象，
+      // glist.md §5——子表对象的矩阵级观测属增强项，本版矩阵不出现）。
+      if (e.is_atom) {
+        return Value::integer(e.atom);
+      }
+      return Value::null_value();
+    }
+    if (method == "set_at") {
+      require_args(method, args, 2);
+      glist->set_at(static_cast<int>(args[0].int_v),
+                    ds::atom_element(static_cast<int>(args[1].int_v)));
+      return Value::null_value();
+    }
+    if (method == "insert_at") {
+      require_args(method, args, 2);
+      glist->insert_at(static_cast<int>(args[0].int_v),
+                       ds::atom_element(static_cast<int>(args[1].int_v)));
+      return Value::null_value();
+    }
+    if (method == "remove_at") {
+      require_args(method, args, 1);
+      ds::GListElement removed = glist->remove_at(static_cast<int>(args[0].int_v));
+      if (removed.is_atom) {
+        return Value::integer(removed.atom);
+      }
+      return Value::null_value();  // 子表哨兵（同 get_at 口径）
+    }
+    if (method == "append") {
+      require_args(method, args, 1);
+      glist->append(ds::atom_element(static_cast<int>(args[0].int_v)));
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(glist->contains(ds::atom_element(static_cast<int>(args[0].int_v))));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(glist->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(glist->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      glist->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("glist: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
 // ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
 // 五结构接入（WP-005b）：seqlist / linklist / doublylinklist / queue / deque
 // 的实现已落地（WP-011 M1 交付），按原 TODO 三步接入完毕——六结构全注册。
+// M2 三结构接入（WP-M2-CPP）：string / sparsematrix / glist 实现落地后按同一
+// 三步接入（工厂 + 注册行 + TEST 块），九结构全注册。
 const std::map<std::string, SessionFactory>& registry() {
   static const std::map<std::string, SessionFactory> r = {
       {"stack", &make_stack_session},
@@ -824,6 +1101,9 @@ const std::map<std::string, SessionFactory>& registry() {
       {"doublylinklist", &make_doublylinklist_session},
       {"queue", &make_queue_session},
       {"deque", &make_deque_session},
+      {"string", &make_string_session},
+      {"sparsematrix", &make_sparsematrix_session},
+      {"glist", &make_glist_session},
   };
   return r;
 }
@@ -1143,6 +1423,40 @@ TEST(MatrixRunnerQueue, AllMatrixCases) {
 TEST(MatrixRunnerDeque, AllMatrixCases) {
   try {
     dslib_test::matrix::run_matrix("deque");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ============================================================================
+// M2 三结构矩阵（WP-M2-CPP）：string / sparsematrix / glist
+// ============================================================================
+
+// ---- string 矩阵（spec/tests/string.json，12 个 case：
+// 7 普通 + 3 BOUNDS + 2 INVALID）----
+TEST(MatrixRunnerString, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("string");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- sparsematrix 矩阵（spec/tests/sparsematrix.json，16 个 case：
+// 7 普通 + 3 BOUNDS + 6 INVALID）----
+TEST(MatrixRunnerSparseMatrix, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("sparsematrix");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- glist 矩阵（spec/tests/glist.json，12 个 case：7 普通 + 3 BOUNDS +
+// 2 INVALID）----
+TEST(MatrixRunnerGList, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("glist");
   } catch (const dslib_test::RunnerError& e) {
     FAIL() << e.what();
   }
