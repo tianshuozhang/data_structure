@@ -35,6 +35,12 @@
 | WP-R2 | runner | R 矩阵 runner | WP-R1 | todo | r/tests/ | |
 | WP-CPP-REL | docs | C++ M1 打包发布（README+tag v0.1.0） | WP-012 | todo | — | |
 
+## v0.3 前置工作包（提前启动，依赖仅 WP-001）
+
+| WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
+|---|---|---|---|---|---|---|
+| WP-PY0 | lang-bootstrap | Python 包脚手架（pyproject/src layout/py.typed/ruff+mypy CI） | WP-001 | doing | python/ | |
+
 ## v0.3+ 工作包（Ruby/Python/PHP + M2+，按 §16.6 全量分解规则展开）
 
 （按五链规则在各自里程碑启动时展开登记）
