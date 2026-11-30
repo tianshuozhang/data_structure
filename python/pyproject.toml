@@ -1,0 +1,59 @@
+# dslib（Python 版）包配置
+# 定位见 docs/开发文档.md §2（仓库结构）、§5（Python 条目）、§5.5.2（Python 分则）、§5.5.5（CI 门禁表）。
+# 零运行时依赖（dev 组仅开发期工具）；纯 Python + 完整类型注解（发布 py.typed）。
+
+[build-system]
+# 构建后端选用 hatchling：src layout 零配置支持（自动发现 src/dslib）、
+# 无需 setup.py/setup.cfg，且 PEP 621 元数据支持完整。
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dslib"
+version = "0.0.1"
+description = "教科书级数据结构库（Python 实现）：五语言共享同一 API 契约"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []  # 零运行时依赖（红线：不与 sortedcontainers 竞争性能）
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    "mypy",
+]
+
+# ---------------------------------------------------------------------------
+# ruff：format 门禁 + lint 门禁（开发文档 §5.5.2：启 E,F,W,I,B,UP 规则组，
+# line-length = 100；§5.5.5：ruff format --check 为 error 级门禁）
+# ---------------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+# ---------------------------------------------------------------------------
+# mypy：类型门禁（§5.5.2：mypy --strict；§5.5.5：error 级门禁）
+# ---------------------------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.10"  # 与 requires-python 下界一致
+strict = true
+files = ["src"]
+# 全量类型注解必须（§5.5.2），strict 已含 disallow_untyped_defs 等；
+# 以下显式列出便于人工核对关键开关。
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+
+# ---------------------------------------------------------------------------
+# pytest：测试运行器（§5.5.2：pytest；测试文件 tests/test_<adt>.py）
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

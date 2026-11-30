@@ -1,0 +1,51 @@
+name: python
+
+# Python 包 CI：ruff format --check + ruff check + mypy --strict + pytest
+# （docs/开发文档.md §5.5.2 Python 分则 / §5.5.5 CI 门禁表 Python 行）
+# 矩阵选 3.10 + 3.x 双版本：3.10 对齐 requires-python 下界（含 target-version/py310
+# 与 mypy python_version=3.10 的下界验证），3.x 跟踪最新稳定版（自选注明）。
+
+on:
+  push:
+    paths:
+      - "python/**"
+      - ".github/workflows/python.yml"
+  pull_request:
+    paths:
+      - "python/**"
+      - ".github/workflows/python.yml"
+
+defaults:
+  run:
+    working-directory: python
+
+jobs:
+  lint-and-test:
+    name: ruff + mypy + pytest (${{ matrix.os }}, py${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.x"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev tools (editable, src layout)
+        run: python -m pip install -e ".[dev]"
+
+      - name: Format check (ruff format --check，差异即 fail)
+        run: ruff format --check src tests
+
+      - name: Lint (ruff E,F,W,I,B,UP，error 级即 fail)
+        run: ruff check src tests
+
+      - name: Type check (mypy --strict)
+        run: mypy src
+
+      - name: Test (pytest)
+        run: pytest

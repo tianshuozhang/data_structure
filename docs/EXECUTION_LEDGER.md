@@ -39,7 +39,7 @@
 
 | WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
 |---|---|---|---|---|---|---|
-| WP-PY0 | lang-bootstrap | Python 包脚手架（pyproject/src layout/py.typed/ruff+mypy CI） | WP-001 | doing | python/ | |
+| WP-PY0 | lang-bootstrap | Python 包脚手架（pyproject/src layout/py.typed/ruff+mypy CI） | WP-001 | done | python/（pyproject.toml、src/dslib/__init__.py、py.typed、tests/test_placeholder.py、README.md、.github/workflows/python.yml） | 2026-11-30（三工具未在本机运行，CI 将验证） |
 
 ## v0.3+ 工作包（Ruby/Python/PHP + M2+，按 §16.6 全量分解规则展开）
 
