@@ -1,6 +1,27 @@
-# dslib — 五语言教科书级数据结构库
+<div align="center">
 
-一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**（教学验证赛道），跨 **5 种语言**（C++ / Python / R / Ruby / PHP），共享**同一 API 契约**与**同一测试矩阵**。
+# 📚 dslib — 五语言教科书级数据结构库
+
+**Textbook-grade data structures in five languages, one shared contract**
+**五语言共享同一契约的教科书级数据结构库**
+
+![Languages](https://img.shields.io/badge/Languages-5-blue?style=flat-square)
+![C++](https://img.shields.io/badge/C++-✅-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![R](https://img.shields.io/badge/R-🚧-276DC3?style=flat-square&logo=r&logoColor=white)
+![Python](https://img.shields.io/badge/Python-🚧-3776AB?style=flat-square&logo=python&logoColor=white)
+![Ruby](https://img.shields.io/badge/Ruby-❌-CC342D?style=flat-square&logo=ruby&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-❌-777BB4?style=flat-square&logo=php&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-success?style=flat-square)
+
+</div>
+
+---
+
+## 📖 Overview · 简介
+
+**English** — A textbook-grade data structure library covering the 408 / Yan Weimin curriculum, implemented in five languages (C++ / Python / R / Ruby / PHP). All five share one API contract and one JSON test-matrix suite, so behavior stays consistent across languages. Teaching-first: every implementation is readable line by line.
+
+**中文** — 一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**（教学验证赛道），跨 **5 种语言**（C++ / Python / R / Ruby / PHP），共享**同一 API 契约**与**同一测试矩阵**——行为一致性靠机器对账，不靠口头约定。
 
 三重价值（开发文档 §1）：
 
@@ -10,14 +31,14 @@
 
 **定位红线**：明确不做工业性能竞争（STL/Boost/sortedcontainers）、并发安全、持久化/分布式、跨语言性能排名。
 
-## 核心机制：spec 契约体系 + 测试矩阵
+## 🧩 核心机制：spec 契约体系 + 测试矩阵
 
 - **spec/ 是唯一事实源**：每个 ADT 一份契约 markdown（七节模板：教材对应、状态不变量、复制语义、方法契约、迭代顺序、演进规则、矩阵引用），方法名严格取自 `spec/00-naming.md` **封闭词表**，错误码严格映射 `spec/errors.json`。
 - **同一矩阵驱动五语言**：`spec/tests/*.json` 是跨语言复用的测试矩阵——每条 case 是「操作序列 + 期望输出」或「期望错误码」；各语言 runner 读同一份 JSON 执行比对，天然保证行为一致。
 - **SPEC_ID 对账防漂移**：每个实现类携带 `SPEC_ID = "dslib.<adt>@<spec_version>"`，runner 启动时校验与矩阵版本一致，不一致即 CI 失败。
 - **只加不改**：新增结构/语言/测试类型都不需要改动既有实现（spec §10 演进规则）。
 
-## 仓库结构
+## 🗺️ 仓库结构
 
 ```
 data_structure/
@@ -42,7 +63,7 @@ data_structure/
 
 Ruby（`ruby/`）与 PHP（`php/`）目录尚未创建（M1 五链启动时建立）。
 
-## 支持矩阵
+## 📊 支持矩阵
 
 ✅ 已定稿　🚧 实验性（脚手架或实现进行中）　❌ 计划中
 
@@ -64,7 +85,7 @@ Ruby（`ruby/`）与 PHP（`php/`）目录尚未创建（M1 五链启动时建�
 
 实际进度以 [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md)（唯一进度事实源）为准，本矩阵随发布节奏同步。
 
-## 快速开始
+## 🚀 快速开始
 
 ### C++（✅ M1 可用）
 
@@ -103,7 +124,7 @@ s$pop()
 
 尚未启动；接入方式见开发文档 §10「新增语言」。
 
-## 文档
+## 📄 文档
 
 | 文档 | 内容 |
 |---|---|
@@ -112,6 +133,6 @@ s$pop()
 | [docs/EXECUTION_LEDGER.md](docs/EXECUTION_LEDGER.md) | 工作包执行状态注册表（唯一进度事实源） |
 | [spec/tests/FORMAT.md](spec/tests/FORMAT.md) | 测试矩阵 JSON 格式规范 |
 
-## legacy 代码说明（408 时代存档）
+## 🗃 legacy 代码说明（408 时代存档）
 
 仓库根的 `线性表/`（SeqList / LinkList / DoublyLinkList）与 `栈、队列和数组/`（SqStack / LiStack / SqQueue / LinkQueue）是项目早期（408 备考时代）的 `.h/.cpp` 成对模板实现，**仅作存档**。按开发文档 §2 迁移策略，它们将平移至 `cpp/legacy/`（**待迁移**），不修复不维护——已知问题（模板与 .cpp 分离编译链接错误、InitList 为私有、构造未定义等）不修，禁止照 legacy 改代码。新实现一律以 `cpp/include/ds/` header-only 重写。
