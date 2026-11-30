@@ -50,7 +50,7 @@
 | WP-PY0 | lang-bootstrap | Python 包脚手架 | WP-001 | done | python/ | 2026-11-30 |
 | WP-PY1 | lang-impl | Python M1 六结构 | WP-PY0 | doing | python/src/dslib/*.py + tests | |
 | WP-RB0 | lang-bootstrap | Ruby gem 脚手架 | WP-001 | done | ruby/（gemspec、Gemfile、Rakefile、.rubocop.yml、lib/ds.rb、lib/ds/version.rb、test/ds_test.rb、README、.github/workflows/ruby.yml） | 2026-11-30（无 Ruby 环境人工自查；验收裁定 rubocop 下界收紧 ~>1.72 对齐 plugins 语法） |
-| WP-M2a | spec | M2 三契约+矩阵（string/sparsematrix/glist，词表外方法一律裁剪留提案） | WP-001 | doing | spec/containers/ + spec/tests/ | |
+| WP-M2a | spec | M2 三契约+矩阵（string/sparsematrix/glist，词表外方法一律裁剪留提案） | WP-001 | done | spec/containers/{string,sparsematrix,glist}.md + spec/tests/ 对应三 json（12+16+12 case） | 2026-11-30（词表提案队列已记录：串子串/拼接/比较、KMP 入口 M6、稀疏矩阵二维下标/转置、glist head/tail/depth） |
 | WP-RB1 | lang-impl | Ruby M1 六结构 | WP-RB0 | doing | ruby/lib/ds/ | |
 | WP-PY-RUN | runner | Python 矩阵 runner | WP-PY1 | todo | python/tests/ | |
 | WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | todo | ruby/test/ | |
