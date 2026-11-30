@@ -7,6 +7,7 @@ require "ds/linklist"
 require "ds/doublylinklist"
 require "ds/queue"
 require "ds/deque"
+require "ds/matrix_runner"
 
 # dslib —— 教科书级数据结构库（Ruby 实现）。
 #
