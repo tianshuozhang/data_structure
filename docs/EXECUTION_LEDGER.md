@@ -54,7 +54,7 @@
 | WP-RB1 | lang-impl | Ruby M1 六结构 | WP-RB0 | done | ruby/lib/ds/ 六 .rb + ruby/lib/ds.rb require 更新 + ruby/test/ 六 _test.rb（107 test 方法） | 2026-11-30（无 Ruby 环境人工自查；子 agent 自检发现并修正：next 关键字陷阱→succ、queue 头索引陈旧前缀增长 bug→Array#shift、rubocop ClassLength 超限重构） |
 | WP-PY-RUN | runner | Python 矩阵 runner | WP-PY1 | todo | python/tests/ | |
 | WP-RB-RUN | runner | Ruby 矩阵 runner | WP-RB1 | done | ruby/lib/ds/matrix_runner.rb（747行：词法/语法两层解析器+六工厂+注册表+Ds.matrix_run）、ruby/test/matrix_runner_test.rb（19 test）、ruby/lib/ds.rb require 追加 | 2026-11-30（无 Ruby 环境人工自查；58 用例推演全过）——**Ruby M1 链路全通** |
-| WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | doing | cpp/include/ds/{string,sparsematrix,glist}.hpp + 测试 + runner 接入 | WP-M2-CPP done（2026-11-30）；**WP-M2-R done**（2026-11-30，R 三类+测试+runner 三工厂注册；类名 Str 跨语言统一口径；glist 子表=GList 实例引用+递归 clone；字典序不变量+list(NULL) 哨兵规避 R 删元素陷阱）；Ruby/Python/PHP 按语言序跟进 |
+| WP-M2-impl | cpp-impl 等 | M2 五语言实现 | WP-M2a | doing | cpp/include/ds/{string,sparsematrix,glist}.hpp + 测试 + runner 接入 | WP-M2-CPP done（2026-11-30）；**WP-M2-R done**（2026-11-30，R 三类+测试+runner 三工厂注册；类名 Str 跨语言统一口径；glist 子表=GList 实例引用+递归 clone；字典序不变量+list(NULL) 哨兵规避 R 删元素陷阱）；WP-M2-RB 已派发（Ruby 三类+runner 注册，任务单内置 Struct next 陷阱规避与 R 版设计对齐）；Python/PHP 按语言序跟进 |
 | WP-PH0 | lang-bootstrap | PHP 脚手架 | WP-001 | todo | php/ | |
 
 ## blocked 记录
