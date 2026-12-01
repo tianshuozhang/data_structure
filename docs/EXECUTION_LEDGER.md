@@ -29,9 +29,8 @@
 | WP_ID | 内容 | 状态 | 备注 |
 |---|---|---|---|
 | spec-M1/M2 | 九结构契约+矩阵 | done | |
-| WP-T4a | M3 首批：binarytree/bst/heap 契约+矩阵 | doing | 已派发（含 FORMAT.md 追加遍历断言词授权） |
+| WP-T4a | M3 首批：binarytree/bst/heap 契约+矩阵 | done | 2026-12-01 验收（13+17+15 case，PowerShell 语义模拟修 4 矩阵错；FORMAT.md 追加三遍历断言词；关键裁剪：完全二叉树补位插入/小顶堆 erase(min) 承载 extract-min/bst find 返回键） |
 | WP-T4b | M3 次批：AVL/红黑树/哈夫曼 契约+矩阵 | todo | T4a 完成后派 |
-| WP-T4c | M3 尾批：并查集/Trie 契约+矩阵 | todo | |
 | spec-M4/M5/M6 | 图/查找/排序 契约+矩阵（含 KMP 入口词表提案） | todo | M3 后展开 |
 
 ## 车道工作包（每语言一个子 agent 全程）

@@ -41,8 +41,13 @@
 
 - 文件头：`"adt"`（ADT 名，对应 spec/containers/<adt>.md）与 `"spec_version"`（整数，与契约第 6 节 spec_version 一致）。**二者必填**，缺失即 runner 直接判失败。
 - 每个 case：`"ops"` 为操作序列，每条 op 是 `[方法名, 参数...]` 数组（无参则仅方法名，如 `["pop"]`）。
-- 断言操作 `assert_size` / `assert_items`（及后续 `assert_order`、`assert_preorder` 等）是**保留断言操作词**，各 runner 统一实现；树/图阶段的遍历序列断言靠这一机制承载。断言 op 不调用实现公开 API，其 result 恒记 `null`（断言失败时整个 case 判败，不产生部分 out）。
+- 断言操作 `assert_size` / `assert_items`（及 `assert_inorder` / `assert_preorder` / `assert_postorder`）是**保留断言操作词**，各 runner 统一实现；树/图阶段的遍历序列断言靠这一机制承载。断言 op 不调用实现公开 API，其 result 恒记 `null`（断言失败时整个 case 判败，不产生部分 out）。
 - `assert_items` 比对「结构内部元素的规范顺序快照」（与 `debug_repr` 共享底层遍历逻辑，迭代顺序按契约第 5 节）。
+- 树遍历保留断言词（M3 树族起用，各 runner 统一实现，不进入实现公开 API）：
+  - `assert_inorder([v1, v2, …])`：断言**中序遍历**（左子树 → 根 → 右子树）所得结点值序列与预期数组逐位相等。数组参数必须为同质整数数组（FORMAT.md §2 值白名单）；空树断言 `assert_inorder([])` 恒通过。
+  - `assert_preorder([v1, v2, …])`：断言**先序遍历**（根 → 左子树 → 右子树）所得结点值序列与预期数组逐位相等。
+  - `assert_postorder([v1, v2, …])`：断言**后序遍历**（左子树 → 右子树 → 根）所得结点值序列与预期数组逐位相等。
+  - 三者均要求**结点值序列**为可 JSON 编码的标量整数（本版树族值域，各树契约 §1）；遍历顺序定义对各树契约 §5 一致生效。层次（层序）遍历断言词 `assert_levelorder` 本版不定稿——各树契约的规范顺序若定义为层序，则由 `assert_items` 承载（见 binarytree.md §5），待确有非层序快照需求再走扩展提案。
 - `"error"` 字段（case 级）断言「该 case 抛出 `spec/errors.json` 中对应码的异常」，**不比对返回值**；带 `"error"` 的 case 不写 `"out"`。
 
 ## 4. 错误断言与错误码门禁
