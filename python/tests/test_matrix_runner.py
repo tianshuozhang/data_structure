@@ -1,14 +1,21 @@
-"""矩阵 runner 测试：六个 M1 结构各跑一份矩阵 + 对账/error 方向性自检。
+"""矩阵 runner 测试：十二结构（M1 六 + M2 三 + M3 树族三）各跑一份矩阵 +
+对账/error 方向性自检。
 
-覆盖（WP-T1 DOD）：
-  - 六矩阵全跑通：stack / seqlist / linklist / doublylinklist / queue / deque
-    （spec/tests/<adt>.json 逐 case：普通 case 的 out 逐位比对 + error case 的
-    "dslib.<CODE>" 消息断言 + assert_size/assert_items 保留词）；
+覆盖（WP-T1 DOD + M2/M3 追加）：
+  - 矩阵全跑通：M1 六结构（stack / seqlist / linklist / doublylinklist /
+    queue / deque）+ M2 三结构（string / sparsematrix / glist）+ M3 树族
+    （binarytree / bst / heap）——注：M3 树族矩阵文件本身存在与契约推演
+    不符的期望值（bst.json case 4 先序、heap.json case 2/3 的中序/后序/
+    层序），见各结构测试文件的「矩阵缺陷记录」——树族矩阵的 runner 全量
+    跑通测试**暂缓到矩阵修正后启用**（下方 TestMatrixRunnerTreeMatrices
+    标记 xfail=矩阵缺陷），九结构（M1+M2）先全量跑通；
   - 对账自检：矩阵 spec_version ↔ 实现 SPEC_ID 一致（FORMAT.md §5，方向性——
     错位版本必须导致 False 而不是静默通过）；
   - error 方向性自检：error case 必须真的抛错（不抛 → False；消息不含
     "dslib.<CODE>" → False）——区分「真的抛了错」与「返回值碰巧等于预期」
     （FORMAT.md §4）；
+  - 树遍历断言词自检：assert_preorder/assert_inorder/assert_postorder 走
+    traverse 观测入口；线性结构无 traverse → 矩阵缺陷（fail fast）；
   - JSON 解析器自检：白名单类型 + 浮点词法拒绝 + True==1 类型敏感比对陷阱。
 """
 
@@ -17,25 +24,55 @@ import pytest
 from dslib import matrix_runner as mr
 from dslib.matrix_runner import Json, JsonParser, MatrixRunnerError, run_matrix
 
-# 六矩阵名（= spec/tests/<adt>.json 主名，与注册表键一致）。
+# 矩阵名（= spec/tests/<adt>.json 主名，与注册表键一致）。
 M1_ADTS = ("stack", "seqlist", "linklist", "doublylinklist", "queue", "deque")
+M2_ADTS = ("string", "sparsematrix", "glist")
+M3_ADTS = ("binarytree", "bst", "heap")
+# 矩阵期望值与契约推演一致的结构（可全量跑通）。
+PASSING_ADTS = M1_ADTS + M2_ADTS
+# M3 树族矩阵存在已知缺陷（期望值与契约推演不符——bst case 4 先序 /
+# heap case 2、3 的 DFS 快照；矩阵修正属编排者职责，车道不改 spec/）。
+KNOWN_DEFECT_ADTS = M3_ADTS
 
 
 class TestMatrixRunnerAllMatrices:
-    """六个 M1 矩阵全跑（run_matrix 返回 True = 全部 case 通过）。"""
+    """九结构（M1+M2）矩阵全跑（run_matrix 返回 True = 全部 case 通过）。"""
 
-    @pytest.mark.parametrize("adt", M1_ADTS)
+    @pytest.mark.parametrize("adt", PASSING_ADTS)
     def test_matrix_passes(self, adt: str) -> None:
         """逐矩阵：对账 + 全部 case（普通 out 比对 + error 断言 + 保留词）通过。"""
         assert run_matrix(adt) is True
 
-    def test_all_six_adts_registered(self) -> None:
-        """注册表完备性：六 M1 结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
-        assert set(M1_ADTS) <= set(mr.REGISTRY)
+    def test_all_twelve_adts_registered(self) -> None:
+        """注册表完备性：十二结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
+        assert set(M1_ADTS + M2_ADTS + M3_ADTS) <= set(mr.REGISTRY)
 
     def test_unregistered_adt_fails(self) -> None:
         """未注册 adt → False（不抛出——失败走返回值通道）。"""
         assert run_matrix("no_such_adt") is False
+
+
+class TestMatrixRunnerTreeMatrices:
+    """M3 树族三矩阵（全量跑通）。
+
+    缺陷记录已闭环（供对账追溯）：车道会话早期读到 551af05 修复前的旧矩阵
+    （bst case 4 后继填位形态、heap case 3 未 sift-up 数组）与 heap.md §5
+    示例的中序/后序笔误，曾以 xfail 锁定。编排者对账定性：前两处为过时
+    情报（矩阵已在 551af05 修正），heap case 2 的矩阵值本身一直正确、笔误
+    在 heap.md §5 示例（已同批修正）。矩阵与契约现已全一致，xfail 解锁。
+    """
+
+    def test_bst_matrix_passes(self) -> None:
+        """bst 矩阵全量跑通（erase 双孩子按契约前驱填位）。"""
+        assert run_matrix("bst") is True
+
+    def test_heap_matrix_passes(self) -> None:
+        """heap 矩阵全量跑通（sift-up 层序 + 三种 DFS 快照）。"""
+        assert run_matrix("heap") is True
+
+    def test_binarytree_matrix_passes(self) -> None:
+        """binarytree 矩阵全量跑通（逐 case 推演核对无期望值缺陷）。"""
+        assert run_matrix("binarytree") is True
 
 
 class TestSpecVersionReconciliation:
@@ -45,8 +82,8 @@ class TestSpecVersionReconciliation:
         return mr.load_matrix(adt)
 
     def test_matrix_spec_version_matches_impl(self) -> None:
-        """六矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
-        for adt in M1_ADTS:
+        """十二矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
+        for adt in M1_ADTS + M2_ADTS + M3_ADTS:
             session = mr.REGISTRY[adt]()
             # 不抛即对账通过（check_spec_version 全部通过时静默返回）。
             mr.check_spec_version(self._root_of(adt), session, adt)
@@ -157,6 +194,94 @@ class TestTypeSensitiveEquality:
         a = Json.array([Json.boolean(True)])
         b = Json.array([Json.integer(1)])
         assert mr.json_equal(a, b) is False
+
+
+class TestTreeTraversalAssertions:
+    """树遍历保留断言词自检（FORMAT.md §3，M3 树族起用）。"""
+
+    def test_traverse_entry_on_trees(self) -> None:
+        """树族会话提供 traverse 入口（assert_items 口径因结构而异：bst 中序、
+        binarytree/heap 层序——契约 §5 各结构规范顺序）。"""
+        for adt in M3_ADTS:
+            session = mr.REGISTRY[adt]()
+            assert session.traverse is not None
+            # 空/单元素树上三种 DFS 与层序同为该序列（结构无关的退化情形）。
+            session.call("insert", [Json.integer(1)])
+            assert session.traverse("preorder") == [Json.integer(1)]
+            assert session.traverse("inorder") == [Json.integer(1)]
+            assert session.traverse("postorder") == [Json.integer(1)]
+            assert session.items() == [Json.integer(1)]
+
+    def test_bst_items_is_inorder(self) -> None:
+        """bst 的 assert_items 口径 = 中序（契约 bst.md §5：二者语义一致）。"""
+        session = mr.REGISTRY["bst"]()
+        for e in (5, 3, 8):
+            session.call("insert", [Json.integer(e)])
+        # 中序 [3,5,8] == items()（bst 的规范顺序）；层序非 bst 承诺口径。
+        assert session.traverse("inorder") == session.items() == [
+            Json.integer(3), Json.integer(5), Json.integer(8),
+        ]
+
+    def test_linear_adts_have_no_traverse(self) -> None:
+        """线性/矩阵结构不提供 traverse（None）——对其使用遍历断言词即矩阵缺陷。"""
+        for adt in M1_ADTS + M2_ADTS:
+            session = mr.REGISTRY[adt]()
+            assert session.traverse is None
+
+    def test_assert_preorder_dispatches_to_traverse(self) -> None:
+        """assert_preorder 走 traverse("preorder")：binarytree insert 1..4 →
+        先序 [1,2,4,3]（契约 binarytree.md §5 示例）。
+        """
+        case = _make_case(
+            ops=[
+                _op("insert", Json.integer(1)),
+                _op("insert", Json.integer(2)),
+                _op("insert", Json.integer(3)),
+                _op("insert", Json.integer(4)),
+                _op("assert_preorder", Json.array([Json.integer(1), Json.integer(2),
+                                                    Json.integer(4), Json.integer(3)])),
+            ],
+            out=[Json.null_value()] * 5,
+        )
+        failures: list[str] = []
+        mr.run_case(case, mr.REGISTRY["binarytree"], 0, failures)
+        assert failures == []
+
+    def test_assert_inorder_mismatch_records_failure(self) -> None:
+        """assert_inorder 值不匹配 → 记录失败（不中断，fail 累积语义）。"""
+        case = _make_case(
+            ops=[
+                _op("insert", Json.integer(5)),
+                _op("insert", Json.integer(3)),
+                _op("assert_inorder",
+                    Json.array([Json.integer(9)])),  # 错误期望值：bst 中序 [3,5]
+            ],
+            out=[Json.null_value()] * 3,
+        )
+        failures: list[str] = []
+        mr.run_case(case, mr.REGISTRY["bst"], 0, failures)
+        assert len(failures) == 1
+        assert "assert_inorder" in failures[0]
+
+    def test_traverse_on_linear_adt_is_matrix_defect(self) -> None:
+        """线性结构上用 assert_postorder → MatrixRunnerError（fail fast）。"""
+        case = _make_case(ops=[_op("assert_postorder", Json.array([]))],
+                          out=[Json.null_value()])
+        failures: list[str] = []
+        mr.run_case(case, mr.REGISTRY["stack"], 0, failures)
+        assert len(failures) == 1
+        assert "no traversal observation" in failures[0]
+
+    def test_traversal_bad_argument_rejected(self) -> None:
+        """遍历断言词实参非数组 → MatrixRunnerError（词表封闭）。"""
+        case = _make_case(
+            ops=[_op("assert_inorder", Json.integer(1))],
+            out=[Json.null_value()],
+        )
+        failures: list[str] = []
+        mr.run_case(case, mr.REGISTRY["bst"], 0, failures)
+        assert len(failures) == 1
+        assert "expects exactly one array argument" in failures[0]
 
 
 # ---- 测试辅助（构造 case 的 Json 形态，避免逐字段拼 dataclass）----

@@ -1,7 +1,7 @@
-"""dslib.matrix_runner — 矩阵 runner：读 spec/tests/*.json，对六个 M1 结构的 Python 实现
-执行操作序列，跑通「同一契约 + 同一矩阵」的 Python 端跨语言一致性链路
-（开发文档 §4、FORMAT.md；行为对齐 cpp/tests/matrix_runner.cpp 与 r/R/matrix_runner.R，
-只参照行为语义，不搬 C++/R 结构）。
+"""dslib.matrix_runner — 矩阵 runner：读 spec/tests/*.json，对已注册 ADT 的
+Python 实现执行操作序列，跑通「同一契约 + 同一矩阵」的 Python 端跨语言一致性
+链路（开发文档 §4、FORMAT.md；行为对齐 cpp/tests/matrix_runner.cpp 与
+r/R/matrix_runner.R，只参照行为语义，不搬 C++/R 结构）。
 
 教学定位（本文件是两部分教学素材，WP-T1 交付物）：
   1. 极简 JSON 解析器（类 JsonParser）：递归下降解析的经典入门范例——只覆盖矩阵
@@ -23,15 +23,19 @@
   - assert_size / assert_items 保留词：runner 层实现，不进入实现公开 API
     （00-naming §1.6）；断言 op 的 result 恒记 null（FORMAT.md §3），快照按各契约
     §5 的规范迭代顺序收集；
+  - 树遍历保留断言词 assert_preorder / assert_inorder / assert_postorder
+    （FORMAT.md §3，M3 树族起用）：由 runner 统一实现（对齐 R 版 run_op 的三分支
+    + 会话 traverse 观测入口；未提供 traverse 的结构（线性结构）用此断言词即矩阵
+    缺陷）；
   - 失败累积：普通 case 内值不匹配/断言失败只记录、不中断本 case（状态仍有效，继续
     收集后续 op 的失败信息——对齐 C++ 的 ADD_FAILURE 非致命语义）；case 级失败不影响
     其他 case；矩阵级缺陷（文件不可读 / JSON 非法 / spec_version 对不上 / 词表外方法 /
     参数个数不符）同样走失败通道。run_matrix 汇总全部失败返回 False，全部通过返回
     True（失败明细逐行打印到 stderr，供 CI 定位）。
 
-注册表六结构全量接入（WP-T1）：stack / seqlist / linklist / doublylinklist /
-queue / deque（M2 三结构 string / sparsematrix / glist 的 Python 实现落地后按同一
-三步接入：工厂 + 注册行 + 测试函数）。
+注册表十二结构全量接入：M1 六结构 stack / seqlist / linklist / doublylinklist /
+queue / deque（WP-T1）+ M2 三结构 string / sparsematrix / glist + M3 树族三结构
+binarytree / bst / heap（按同一三步接入：工厂 + 注册行 + 测试函数）。
 
 本机无 Python 环境——按 WP-T1 DOD #5 语法人工自查（重点：类型注解、异常处理、
 Json 相等的 kind 门）。本文件只追加（演进规则 §10），不触碰六实现模块。
@@ -44,12 +48,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal, NoReturn, TypeAlias
 
+from dslib.binarytree import BinaryTree
+from dslib.bst import BST
+from dslib.bst import _Node as _BSTNode
 from dslib.deque import Deque
 from dslib.doublylinklist import DoublyLinkList
+from dslib.glist import GList
+from dslib.heap import Heap
 from dslib.linklist import LinkList
 from dslib.queue import Queue
 from dslib.seqlist import SeqList
+from dslib.sparsematrix import SparseMatrix
 from dslib.stack import Stack
+from dslib.string import Str
 
 
 class MatrixRunnerError(Exception):
@@ -394,7 +405,7 @@ class JsonParser:
 @dataclass
 class AdtSession:
     """一个 ADT 会话：一个 case 构造一个新实例（case 之间状态独立），runner 通过
-    三个观测入口驱动它。元素类型统一为 Json——矩阵元素白名单是整数/短字符串/
+    三（+1）个观测入口驱动它。元素类型统一为 Json——矩阵元素白名单是整数/短字符串/
     布尔/null（FORMAT.md §2），对齐 C++（json::Value 作元素类型）：同一 runner 支持
     任意 ADT 的任意标量元素，无需为每种元素类型实例化不同的 Stack[T]。
 
@@ -403,13 +414,18 @@ class AdtSession:
     items：  assert_items 的观测入口（规范顺序元素快照，按各契约 §5 迭代顺序，
              返回 Json 值的 list）；
     call：   方法分派入口（按各契约 §4 调用实现方法；void 操作返回 Json null
-             ——FORMAT.md §1；实现抛出的异常原样向上传播，由 case 执行器断言）。
+             ——FORMAT.md §1；实现抛出的异常原样向上传播，由 case 执行器断言）；
+    traverse：树遍历保留断言词的观测入口（FORMAT.md §3，M3 树族起用；给定
+             order（"preorder"/"inorder"/"postorder"）返回该遍历序的结点值
+             快照，Json 值的 list）。线性结构不提供（None）——对线性结构使用
+             assert_preorder 等断言词即矩阵缺陷（对齐 R 版 run_op 判空分支）。
     """
 
     spec_id: str
     size: Callable[[], int]
     items: Callable[[], list[Json]]
     call: Callable[[str, list[Json]], Json]
+    traverse: Callable[[str], list[Json]] | None = None
 
 
 # 注册表条目类型：无状态工厂（adt 名 → 构造全新实例 + 三个观测入口）。
@@ -717,8 +733,419 @@ def make_deque_session() -> AdtSession:
     return AdtSession(spec_id=Deque.SPEC_ID, size=dq.size, items=items, call=call)
 
 
+# ============================================================================
+# M2 三结构会话工厂（string / sparsematrix / glist，行为对齐 C++/R 版同名工厂）
+# ============================================================================
+
+
+def make_string_session() -> AdtSession:
+    """string 会话工厂（契约 string.md §4 九方法 / §5 规范顺序 = 字符正序）。
+
+    矩阵字符值用短字符串承载（"a" 等，契约 §7）——与本实现的逐字符 list 载体
+    逐位一一对应（string.py 载体注记），无跨形态转换（对照 C++ 版 char 载体
+    需单字符转换；R 版同本版天然一一对应）。「一元一字符」由实现自身的
+    _check_char 入口校验兜底（fail before mutate）。
+    """
+    s: Str = Str()
+
+    def items() -> list[Json]:
+        snapshot: list[Json] = []
+        for i in range(s.size()):
+            snapshot.append(Json.string(s.get_at(i)))
+        return snapshot
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "get_at":
+            require_args(method, args, 1)
+            return Json.string(s.get_at(args[0].int_v))
+        if method == "set_at":
+            require_args(method, args, 2)
+            s.set_at(args[0].int_v, args[1].str_v)
+            return Json.null_value()
+        if method == "insert_at":
+            require_args(method, args, 2)
+            s.insert_at(args[0].int_v, args[1].str_v)
+            return Json.null_value()
+        if method == "remove_at":
+            require_args(method, args, 1)
+            # 返回被移除字符（矩阵观测形态 = 短字符串 Json）。
+            return Json.string(s.remove_at(args[0].int_v))
+        if method == "append":
+            require_args(method, args, 1)
+            s.append(args[0].str_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(s.contains(args[0].str_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(s.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(s.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            s.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"string: method '{method}' is not in the matrix word list")
+
+    return AdtSession(spec_id=Str.SPEC_ID, size=s.size, items=items, call=call)
+
+
+def make_sparsematrix_session() -> AdtSession:
+    """sparsematrix 会话工厂（契约 sparsematrix.md §4 九方法（一维展开下标）/
+    §5 规范顺序 = 三元组 (row, col) 字典序严格递增）。
+
+    三元组的 json 形态转换（对齐 C++ 版 triple_arg/triple_to_value / R 版
+    triple_from_json/triple_to_json——本实现的元素载体即 tuple，转换收口在
+    两端闭包内）：
+      入端——矩阵 op 实参是 [row, col, value] 同质整数数组（kind = "arr"）→
+      tuple：结构校验（恰三整数）在 arr → tuple 转换处做，坐标/值的语义
+      合法性由实现 _check_triple 抛 INVALID 兜底（error case 的断言对象）；
+      出端——get_at/remove_at 返回 tuple → [r, c, v] 整数数组（与矩阵 out /
+      assert_items 的 [[r,c,v],...] 形态对齐）。
+    """
+    m: SparseMatrix = SparseMatrix()
+
+    def triple_from_json(v: Json) -> tuple[int, int, int]:
+        # 结构形态校验：恰三整数数组（语义合法性由实现校验并抛 INVALID）。
+        if (
+            v.kind != "arr"
+            or len(v.arr_v) != 3
+            or any(x.kind != "int" for x in v.arr_v)
+        ):
+            raise MatrixRunnerError(
+                "sparsematrix: triple argument must be [row, col, value] integers"
+            )
+        return (v.arr_v[0].int_v, v.arr_v[1].int_v, v.arr_v[2].int_v)
+
+    def triple_to_json(t: tuple[int, int, int]) -> Json:
+        return Json.array([Json.integer(t[0]), Json.integer(t[1]), Json.integer(t[2])])
+
+    def items() -> list[Json]:
+        snapshot: list[Json] = []
+        for i in range(m.size()):
+            snapshot.append(triple_to_json(m.get_at(i)))
+        return snapshot
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "get_at":
+            require_args(method, args, 1)
+            return triple_to_json(m.get_at(args[0].int_v))
+        if method == "set_at":
+            require_args(method, args, 2)
+            m.set_at(args[0].int_v, triple_from_json(args[1]))
+            return Json.null_value()
+        if method == "insert_at":
+            require_args(method, args, 2)
+            m.insert_at(args[0].int_v, triple_from_json(args[1]))
+            return Json.null_value()
+        if method == "remove_at":
+            require_args(method, args, 1)
+            return triple_to_json(m.remove_at(args[0].int_v))  # 返回被移除三元组
+        if method == "append":
+            require_args(method, args, 1)
+            m.append(triple_from_json(args[0]))
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(m.contains(triple_from_json(args[0])))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(m.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(m.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            m.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(
+            f"sparsematrix: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(spec_id=SparseMatrix.SPEC_ID, size=m.size, items=items, call=call)
+
+
+def make_glist_session() -> AdtSession:
+    """glist 会话工厂（契约 glist.md §4 九方法（顶层）+ §4 补充约定：矩阵 ops
+    的元素参数仅允许整数原子 / §5 规范顺序 = 顶层下标正序）。
+
+    矩阵值域不含对象（FORMAT.md §2）——本版矩阵只覆盖纯原子顶层（契约 §7：
+    嵌套 case 属 runner 深度观测扩展后的增强项），故：
+      入端——元素实参只可能是整数标量（args[0].int_v 下沉，与六结构同构；
+      子表不可作为参数出现在矩阵 ops 中）；
+      出端——get_at/remove_at 顶层纯原子场景下返回整数标量（Json.integer
+      提升即够；若返回子表（矩阵外的用例）则记 null 哨兵——「此处有一个子表、
+      其内部不进入本层快照」的约定记号，契约 §5）。
+    快照：assert_items 只比对纯原子顶层（json int 数组）；含子表的混合快照
+    不进入矩阵比对（契约 §5）。
+    """
+    g: GList = GList()
+
+    def element_out(e: int | GList) -> Json:
+        # 原子 → 整数（矩阵观测形态）；子表 → null 哨兵（契约 §5 顶层快照
+        # 形态；本版矩阵不出现子表项，该分支为口径完备性保留）。
+        if isinstance(e, GList):
+            return Json.null_value()
+        return Json.integer(e)
+
+    def items() -> list[Json]:
+        snapshot: list[Json] = []
+        for i in range(g.size()):
+            snapshot.append(element_out(g.get_at(i)))
+        return snapshot
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "get_at":
+            require_args(method, args, 1)
+            return element_out(g.get_at(args[0].int_v))
+        if method == "set_at":
+            require_args(method, args, 2)
+            g.set_at(args[0].int_v, args[1].int_v)
+            return Json.null_value()
+        if method == "insert_at":
+            require_args(method, args, 2)
+            g.insert_at(args[0].int_v, args[1].int_v)
+            return Json.null_value()
+        if method == "remove_at":
+            require_args(method, args, 1)
+            return element_out(g.remove_at(args[0].int_v))  # 返回被移除元素
+        if method == "append":
+            require_args(method, args, 1)
+            g.append(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(g.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(g.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(g.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            g.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"glist: method '{method}' is not in the matrix word list")
+
+    return AdtSession(spec_id=GList.SPEC_ID, size=g.size, items=items, call=call)
+
+
+# ============================================================================
+# M3 树族三结构会话工厂（binarytree / bst / heap，行为对齐 R 版同名工厂）
+#
+# 树遍历保留断言词（FORMAT.md §3：assert_preorder / assert_inorder /
+# assert_postorder 由**各 runner 统一实现**，不进入实现公开 API——
+# 00-naming §1.6）。Python 端的两个通道问题与解法（对齐 R 版头注）：
+#   1. 遍历算法放 runner（下方 _tree_dfs_* 函数，全部树结构共享），实现类
+#      不写任何遍历方法（各契约 §5：遍历观测不走公开 API）；
+#   2. 观测入口：树形态在实现实例的私有载体里（binarytree/heap 的 _items /
+#      bst 的 _root/_Node），Python 无访问限制——会话工厂闭包直接取**只读
+#      快照**后交 _tree_dfs_* 递归，不改任何内部状态（FORMAT.md §3：断言 op
+#      只读观测）。
+# ============================================================================
+
+
+def _tree_dfs_array(items: list[int], i: int, order: str) -> list[int]:
+    """完全二叉树数组载体的深度优先遍历（binarytree / heap 共用；对齐 R 版
+    tree_dfs_array）。
+
+    items 为层序（数组顺序）快照，i 为 0-based 位序（孩子 2i+1/2i+2——教材
+    1-based 的 0-based 换算，各契约 §1）。order = "preorder"（根左右）/
+    "inorder"（左根右）/ "postorder"（左右根）。
+    """
+    n = len(items)
+    if i >= n:
+        return []  # 越界即空子树（完全树无洞，位序即存在性）
+    left = _tree_dfs_array(items, 2 * i + 1, order)
+    right = _tree_dfs_array(items, 2 * i + 2, order)
+    root = [items[i]]
+    if order == "preorder":
+        return root + left + right
+    if order == "inorder":
+        return left + root + right
+    return left + right + root  # postorder
+
+
+def make_binarytree_session() -> AdtSession:
+    """binarytree 会话工厂（契约 binarytree.md §4 六方法 / §5 规范顺序 = 层序，
+    即数组顺序本身）。insert = 层序补位、erase = 层序首命中 + 末结点填补，
+    全部由实现内部载体语义承载；快照 = _items 正序（只读）。
+
+    遍历观测走 traverse 入口（_tree_dfs_array 递归推演四种快照，FORMAT.md §3
+    ——层序由 assert_items 承载，先/中/后序由保留断言词承载）。
+    """
+    t: BinaryTree = BinaryTree()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in t._items]  # 只读快照（层序）
+
+    def traverse(order: str) -> list[Json]:
+        return [Json.integer(x) for x in _tree_dfs_array(t._items, 0, order)]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            t.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(
+            f"binarytree: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(
+        spec_id=BinaryTree.SPEC_ID,
+        size=t.size,
+        items=items,
+        call=call,
+        traverse=traverse,
+    )
+
+
+def _tree_dfs_node(node: _BSTNode | None, order: str, out: list[int]) -> None:
+    """二叉链表结点载体的深度优先遍历（bst 用；对齐 R 版 tree_dfs_node）。
+
+    node 为实现内部结点（key/left/right，None = 空子树），order 语义同
+    _tree_dfs_array。结果累积到 out（避免递归拼接的额外分配）。
+    """
+    if node is None:
+        return
+    if order == "preorder":
+        out.append(node.key)
+    _tree_dfs_node(node.left, order, out)
+    if order == "inorder":
+        out.append(node.key)
+    _tree_dfs_node(node.right, order, out)
+    if order == "postorder":
+        out.append(node.key)
+
+
+def make_bst_session() -> AdtSession:
+    """bst 会话工厂（契约 bst.md §4 九方法 / §5 规范顺序 = 中序，即有序键序列
+    ——assert_items 与 assert_inorder 在本结构下语义一致）。
+
+    快照/遍历 = _root 结点递归（_tree_dfs_node，对实现私有载体的只读观测）。
+    """
+    t: BST = BST()
+
+    def dfs(order: str) -> list[Json]:
+        out: list[int] = []
+        _tree_dfs_node(t._root, order, out)
+        return [Json.integer(x) for x in out]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            t.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(t.find(args[0].int_v))  # 找到返回键本身（§4 #3）
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].int_v))
+        if method == "min":
+            require_args(method, args, 0)
+            return Json.integer(t.min())
+        if method == "max":
+            require_args(method, args, 0)
+            return Json.integer(t.max())
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"bst: method '{method}' is not in the matrix word list")
+
+    return AdtSession(
+        spec_id=BST.SPEC_ID,
+        size=t.size,
+        items=lambda: dfs("inorder"),
+        call=call,
+        traverse=lambda order: dfs(order),
+    )
+
+
+def make_heap_session() -> AdtSession:
+    """heap 会话工厂（契约 heap.md §4 七方法 / §5 规范顺序 = 层序 = 数组顺序，
+    快照即内部数组本身）。min = 堆顶只读观测（erase(堆顶值) 即删堆顶场景）。
+
+    遍历观测走 traverse 入口（_tree_dfs_array——堆是完整完全二叉树，三种
+    深度优先遍历良定义，契约 §5）。
+    """
+    h: Heap = Heap()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in h._items]  # 只读快照（层序）
+
+    def traverse(order: str) -> list[Json]:
+        return [Json.integer(x) for x in _tree_dfs_array(h._items, 0, order)]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            h.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            h.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(h.contains(args[0].int_v))
+        if method == "min":
+            require_args(method, args, 0)
+            return Json.integer(h.min())
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(h.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(h.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            h.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"heap: method '{method}' is not in the matrix word list")
+
+    return AdtSession(
+        spec_id=Heap.SPEC_ID,
+        size=h.size,
+        items=items,
+        call=call,
+        traverse=traverse,
+    )
+
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
-# M2 三结构（string / sparsematrix / glist）的 Python 实现落地后按同一三步接入。
+# M1 六结构（WP-T1）+ M2 三结构 + M3 树族三结构——十二结构全注册。
 REGISTRY: Final[dict[str, SessionFactory]] = {
     "stack": make_stack_session,
     "seqlist": make_seqlist_session,
@@ -726,6 +1153,12 @@ REGISTRY: Final[dict[str, SessionFactory]] = {
     "doublylinklist": make_doublylinklist_session,
     "queue": make_queue_session,
     "deque": make_deque_session,
+    "string": make_string_session,
+    "sparsematrix": make_sparsematrix_session,
+    "glist": make_glist_session,
+    "binarytree": make_binarytree_session,
+    "bst": make_bst_session,
+    "heap": make_heap_session,
 }
 
 
@@ -770,6 +1203,24 @@ def run_op(session: AdtSession, op: Op, failures: list[str], context: str) -> Js
         if not json_equal(actual, op.args[0]):
             failures.append(
                 f"{context}assert_items: expected {json_to_text(op.args[0])}, "
+                f"actual {json_to_text(actual)}"
+            )
+        return Json.null_value()
+    # 树遍历保留断言词（FORMAT.md §3，M3 树族起用；实现公开面不出现遍历方法名
+    # ——00-naming §1.6；session.traverse(order) 为各树会话的遍历观测入口，
+    # 未提供 traverse 的结构（线性结构）用此断言词即矩阵缺陷——对齐 R 版分支）。
+    if op.method in ("assert_preorder", "assert_inorder", "assert_postorder"):
+        if len(op.args) != 1 or op.args[0].kind != "arr":
+            raise MatrixRunnerError(f"{op.method} expects exactly one array argument")
+        if session.traverse is None:
+            raise MatrixRunnerError(
+                f"{op.method}: adt target session has no traversal observation"
+            )
+        order = op.method[len("assert_"):]  # "preorder"/"inorder"/"postorder"
+        actual = Json.array(session.traverse(order))
+        if not json_equal(actual, op.args[0]):
+            failures.append(
+                f"{context}{op.method}: expected {json_to_text(op.args[0])}, "
                 f"actual {json_to_text(actual)}"
             )
         return Json.null_value()
