@@ -30,7 +30,7 @@
 |---|---|---|---|
 | spec-M1/M2 | 九结构契约+矩阵 | done | |
 | WP-T4a | M3 首批：binarytree/bst/heap 契约+矩阵 | done | 2026-12-01 验收（13+17+15 case，PowerShell 语义模拟修 4 矩阵错；FORMAT.md 追加三遍历断言词；关键裁剪：完全二叉树补位插入/小顶堆 erase(min) 承载 extract-min/bst find 返回键） |
-| WP-T4b | M3 次批：AVL/红黑树/哈夫曼 契约+矩阵 | doing | 已派发（任务单内置：bst 同构方法集、红黑性质对账职责分层、huffman insert 语义定义论证、矩阵值逐步推演强制） |
+| WP-T4b | M3 次批：AVL/红黑树/哈夫曼 契约+矩阵 | done | 2026-12-01 验收（avl 25/rbtree 24 抽检推演一致；**huffman 独立复核发现真缺陷已修**：契约补定并列左右位规则「后入森林者为左」、case 4/5 内部和值错 9→6/50→18——T4b 模拟器哈夫曼引擎自身 bug 同引擎复验成盲点，编排者父权和复验修正，d43984c） |
 | spec-M4/M5/M6 | 图/查找/排序 契约+矩阵（含 KMP 入口词表提案） | todo | M3 后展开 |
 
 ## 车道工作包（每语言一个子 agent 全程）
@@ -38,7 +38,7 @@
 | WP_ID | 车道 | 任务 | 状态 |
 |---|---|---|---|
 | LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | doing（**M2+M3 首批 done**：六结构 + runner 十二注册 + 树断言词验收 2026-12-01；其三处矩阵缺陷报告对账定性——两处过时情报一处 heap.md 笔误（已修，8073cb3）；xfail 解锁；车道继续 M3 次批起） |
-| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（M3 三结构已交付验收 pending：binarytree/bst/heap 三类+测试+runner 十二结构注册；交叉评审发现 bst/heap 矩阵缺陷 2 处，编排者已独立推演确认并修复（551af05）；车道留的「预期失败」锁待解锁） |
+| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（M3 首批 done：三类+测试+runner 十二注册验收；矩阵缺陷修复闭环（551af05）+ 锁已解锁（49d747c）；车道继续 M3 次批） |
 | LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（**M2+M3 首批 done**：六结构（Str/SparseMatrix/GList/BinaryTree/BST/Heap）+ runner 十二注册 + 树断言词 + 六测试文件验收 2026-12-01；bst 不 include Enumerable 的 find 避让落实；awk 全矩阵模拟对账；车道继续 M3 次批起） |
 | LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | doing（**M1 done**：bootstrap+六结构+runner+91 测试验收 2026-12-01；自查修 contains 松散比较坑/clone 尾哨兵悬空两真 bug、Deque 载体改 SplDoublyLinkedList；车道继续 M2） |
 
