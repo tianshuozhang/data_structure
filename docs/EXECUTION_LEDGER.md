@@ -37,10 +37,10 @@
 
 | WP_ID | 车道 | 任务 | 状态 |
 |---|---|---|---|
-| LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | doing（**M2+M3 首批 done**：六结构 + runner 十二注册 + 树断言词验收 2026-12-01；其三处矩阵缺陷报告对账定性——两处过时情报一处 heap.md 笔误（已修，8073cb3）；xfail 解锁；车道继续 M3 次批起） |
-| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（M3 首批 done：三类+测试+runner 十二注册验收；矩阵缺陷修复闭环（551af05）+ 锁已解锁（49d747c）；车道继续 M3 次批） |
-| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（**M2+M3 首批 done**：六结构（Str/SparseMatrix/GList/BinaryTree/BST/Heap）+ runner 十二注册 + 树断言词 + 六测试文件验收 2026-12-01；bst 不 include Enumerable 的 find 避让落实；awk 全矩阵模拟对账；车道继续 M3 次批起） |
-| LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | doing（**M1 done**：bootstrap+六结构+runner+91 测试验收 2026-12-01；自查修 contains 松散比较坑/clone 尾哨兵悬空两真 bug、Deque 载体改 SplDoublyLinkedList；车道继续 M2） |
+| LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | doing（M2+M3 首批 done（8073cb3）；**M3 次批已派发**（Avl/RbTree/Huffman，huffman 按修正后契约+矩阵）） |
+| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（M3 首批 done：三类+测试+runner 十二注册验收；矩阵缺陷修复闭环（551af05）+ 锁已解锁（49d747c）；**M3 次批已派发**（Avl/RbTree/Huffman）） |
+| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（M2+M3 首批 done（881deff）；**M3 次批已派发**（Avl/RbTree/Huffman）） |
+| LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | doing（M1 done（9db35d2）；M2 进行中——车道 agent 在途） |
 
 ## blocked 记录
 
