@@ -40,6 +40,15 @@
 #include "ds/seqlist.hpp"
 #include "ds/sparsematrix.hpp"
 #include "ds/string.hpp"
+// M3 尾批 + M4/M5/M6 剩余结构（LANE-CPP-REMAINING）：
+// unionfind / trie / graph / hash / skiplist / bloomfilter / sorting
+#include "ds/bloomfilter.hpp"
+#include "ds/graph.hpp"
+#include "ds/hash.hpp"
+#include "ds/skiplist.hpp"
+#include "ds/sorting.hpp"
+#include "ds/trie.hpp"
+#include "ds/unionfind.hpp"
 
 // M3 树族白盒观测探针（tests/tree_probe.hpp）：树形态快照（层序 + 三种深度
 // 优先遍历）不走实现公开 API（00-naming §1.6），经 friend 探针取只读快照。
@@ -459,6 +468,45 @@ inline Value operator+(const Value& a, const Value& b) {
 }
 
 }  // namespace json
+
+// std::hash<json::Value> 特化（M5 hash/bloomfilter 起用：Hash<T> 与 BloomFilter<T>
+// 内部用 std::hash<T> 将键/元素映射到桶/位位置，T = Value 需要本特化才能实例化）。
+// 特化必须放 namespace std（标准库特化规则），不能放 namespace json——但可以
+// 在 json::Value 完整定义之后定义。哈希值由 kind + 载荷组合决定（与 operator==
+// /operator< 的「单一事实源」取向一致：合法矩阵元素为整数/字符串/布尔/null，
+// 此处覆盖完整值域）。Str 哈希用 std::hash<std::string>，Int 用 std::hash<long long>，
+// Bool 用 std::hash<bool>，Arr 递归累加元素哈希，Null 固定种子。
+namespace std {
+template <> struct hash<dslib_test::json::Value> {
+  std::size_t operator()(const dslib_test::json::Value& v) const noexcept {
+    // FNV-1a 风格组合：kind 种子 + 载荷哈希
+    std::size_t h = static_cast<std::size_t>(v.kind);
+    switch (v.kind) {
+      case dslib_test::json::Value::Kind::Null:
+        h ^= 0x0;  // 固定
+        break;
+      case dslib_test::json::Value::Kind::Bool:
+        h ^= std::hash<bool>{}(v.bool_v) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        break;
+      case dslib_test::json::Value::Kind::Int:
+        h ^= std::hash<long long>{}(v.int_v) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        break;
+      case dslib_test::json::Value::Kind::Str:
+        h ^= std::hash<std::string>{}(v.str_v) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        break;
+      case dslib_test::json::Value::Kind::Arr: {
+        for (const auto& elem : v.arr_v) {
+          h ^= operator()(elem) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        }
+        break;
+      }
+      case dslib_test::json::Value::Kind::Obj:
+        break;  // 对象不参与矩阵值域（与 equal/operator< 同口径）
+    }
+    return h;
+  }
+};
+}  // namespace std
 
 // ============================================================================
 // namespace matrix — ADT 注册表 + case 执行器
@@ -1543,6 +1591,366 @@ AdtSession make_huffman_session() {
   return session;
 }
 
+// ============================================================================
+// M3 尾批 + M4/M5/M6 剩余结构会话工厂（LANE-CPP-REMAINING）：
+// unionfind / trie / graph / hash / skiplist / bloomfilter / sorting
+//（同样按「工厂 + 注册行 + TEST 块」三步接入）
+// ============================================================================
+
+// unionfind 会话工厂（契约 unionfind.md §4 六方法 / §5 规范顺序 = 元素值升序，
+// 每元素对应其 find 根代表元）。本版无 union，find 恒返回 e 自身。
+// 快照 = snapshot_items()（元素值升序，每元素 find 根——本版 = 元素自身）。
+AdtSession make_unionfind_session() {
+  auto uf = std::make_shared<ds::UnionFind<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::UnionFind<Value>::SPEC_ID;
+
+  session.size = [uf] { return uf->size(); };
+
+  // 规范顺序快照（元素值升序 + find 根代表元，unionfind.md §5）。
+  // snapshot_items 内部按 map 键升序遍历，每元素 find 根——本版无 union，
+  // 快照恒等于元素值升序列表（每元素 find 返回自身）。
+  session.items = [uf] {
+    std::vector<Value> raw = uf->snapshot_items();
+    return raw;
+  };
+
+  session.call = [uf](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      uf->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return uf->find(args[0]);  // 返回根代表元（本版 = e 自身）
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(uf->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(uf->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(uf->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      uf->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("unionfind: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// trie 会话工厂（契约 trie.md §4 六方法 / §5 规范顺序 = 字典序）。
+// 快照 = snapshot_items()（字典序 DFS，字符串数组）。
+AdtSession make_trie_session() {
+  auto trie = std::make_shared<ds::Trie>();
+
+  AdtSession session;
+  session.spec_id = ds::Trie::SPEC_ID;
+
+  session.size = [trie] { return trie->size(); };
+
+  // 规范顺序快照（字典序，trie.md §5）：snapshot_items 返回字符串数组，
+  // 包装为 json::Value Str 数组与矩阵 assert_items 形态对齐。
+  session.items = [trie] {
+    std::vector<std::string> raw = trie->snapshot_items();
+    std::vector<Value> items;
+    items.reserve(raw.size());
+    for (const auto& s : raw) {
+      items.push_back(Value::str(s));
+    }
+    return items;
+  };
+
+  session.call = [trie](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      if (args[0].kind != Value::Kind::Str) {
+        throw RunnerError("trie: insert argument must be a string");
+      }
+      trie->insert(args[0].str_v);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      if (args[0].kind != Value::Kind::Str) {
+        throw RunnerError("trie: find argument must be a string");
+      }
+      return Value::str(trie->find(args[0].str_v));  // 返回字符串本身
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      if (args[0].kind != Value::Kind::Str) {
+        throw RunnerError("trie: contains argument must be a string");
+      }
+      return Value::boolean(trie->contains(args[0].str_v));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(trie->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(trie->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      trie->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("trie: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// graph 会话工厂（契约 graph.md §4 五方法 / §5 规范顺序 = 顶点编号升序）。
+// 快照 = snapshot_items()（顶点编号升序）。
+AdtSession make_graph_session() {
+  auto graph = std::make_shared<ds::Graph<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Graph<Value>::SPEC_ID;
+
+  session.size = [graph] { return graph->size(); };
+
+  // 规范顺序快照（顶点编号升序，graph.md §5）。
+  session.items = [graph] {
+    return graph->snapshot_items();
+  };
+
+  session.call = [graph](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      graph->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(graph->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(graph->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(graph->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      graph->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("graph: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// hash 会话工厂（契约 hash.md §4 七方法 / §5 规范顺序 = 插入序）。
+// 快照 = snapshot_items()（插入序，erase 后保持剩余键原始插入相对序）。
+AdtSession make_hash_session() {
+  auto hash = std::make_shared<ds::Hash<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Hash<Value>::SPEC_ID;
+
+  session.size = [hash] { return hash->size(); };
+
+  // 规范顺序快照（插入序，hash.md §5）。
+  session.items = [hash] {
+    return hash->snapshot_items();
+  };
+
+  session.call = [hash](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      hash->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      hash->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return hash->find(args[0]);  // 返回键本身
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(hash->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(hash->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(hash->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      hash->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("hash: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// skiplist 会话工厂（契约 skiplist.md §4 九方法 / §5 规范顺序 = 升序）。
+// 快照 = snapshot_items()（底层有序链表升序，不依赖概率索引层）。
+AdtSession make_skiplist_session() {
+  auto sl = std::make_shared<ds::SkipList<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::SkipList<Value>::SPEC_ID;
+
+  session.size = [sl] { return sl->size(); };
+
+  // 规范顺序快照（升序，skiplist.md §5）。
+  session.items = [sl] {
+    return sl->snapshot_items();
+  };
+
+  session.call = [sl](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      sl->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      sl->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return sl->find(args[0]);  // 返回键本身
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(sl->contains(args[0]));
+    }
+    if (method == "min") {
+      require_args(method, args, 0);
+      return sl->min();
+    }
+    if (method == "max") {
+      require_args(method, args, 0);
+      return sl->max();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(sl->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(sl->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      sl->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("skiplist: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// bloomfilter 会话工厂（契约 bloomfilter.md §4 五方法 / §5 规范顺序 = 恒空数组）。
+// 快照 = snapshot_items()（恒空 []，布隆过滤器不存储元素本身）。
+AdtSession make_bloomfilter_session() {
+  auto bf = std::make_shared<ds::BloomFilter<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::BloomFilter<Value>::SPEC_ID;
+
+  session.size = [bf] { return bf->size(); };
+
+  // 规范顺序快照（恒空 []，bloomfilter.md §5——布隆过滤器不存储元素本身）。
+  session.items = [bf] {
+    return bf->snapshot_items();  // 恒返回空 vector
+  };
+
+  session.call = [bf](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      bf->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(bf->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(bf->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(bf->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      bf->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("bloomfilter: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// sorting 会话工厂（契约 sorting.md §4：sort 纯函数，非容器——无实例化对象，
+// 无 assert_items/assert_size）。
+// 矩阵格式适配（sorting.md §4 补充约定）：op 为 ["sort",[乱序数组]]，out 为
+// [有序数组]——直接在 op 参数和 out 中记录数组，不需要 assert_items/assert_size。
+// 本会话的 size/items 仅用于满足 AdtSession 结构（sorting 矩阵不使用这两个
+// 断言词）；call 直接调用 ds::sort 纯函数。
+AdtSession make_sorting_session() {
+  AdtSession session;
+  // 函数库层声明（非对象常量——runner 对账用，sorting.md §6）。
+  session.spec_id = ds::kSortingSpecId;
+
+  // sorting 无 size 概念（非容器）——矩阵不使用 assert_size。
+  // 提供空实现以防 run_op 误调用（矩阵缺陷时报 RunnerError）。
+  session.size = [] { return std::size_t{0}; };
+
+  // sorting 无 assert_items 概念（非容器）——矩阵不使用 assert_items。
+  session.items = [] { return std::vector<Value>{}; };
+
+  // 方法分派：sort 纯函数。输入同质整数数组，返回升序新数组（不修改输入）。
+  session.call = [](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "sort") {
+      require_args(method, args, 1);
+      if (args[0].kind != Value::Kind::Arr) {
+        throw RunnerError("sorting: sort argument must be an array");
+      }
+      // json::Value 数组 → std::vector<Value> → ds::sort → json::Value 数组
+      std::vector<Value> input = args[0].arr_v;
+      std::vector<Value> sorted = ds::sort(input);
+      return Value::array(std::move(sorted));
+    }
+    throw RunnerError("sorting: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
 // ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
 // 五结构接入（WP-005b）：seqlist / linklist / doublylinklist / queue / deque
 // 的实现已落地（WP-011 M1 交付），按原 TODO 三步接入完毕——六结构全注册。
@@ -1567,6 +1975,13 @@ const std::map<std::string, SessionFactory>& registry() {
       {"avl", &make_avl_session},
       {"rbtree", &make_rbtree_session},
       {"huffman", &make_huffman_session},
+      {"unionfind", &make_unionfind_session},
+      {"trie", &make_trie_session},
+      {"graph", &make_graph_session},
+      {"hash", &make_hash_session},
+      {"skiplist", &make_skiplist_session},
+      {"bloomfilter", &make_bloomfilter_session},
+      {"sorting", &make_sorting_session},
   };
   return r;
 }
@@ -2012,6 +2427,81 @@ TEST(MatrixRunnerRbTree, AllMatrixCases) {
 TEST(MatrixRunnerHuffman, AllMatrixCases) {
   try {
     dslib_test::matrix::run_matrix("huffman");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ============================================================================
+// M3 尾批 + M4/M5/M6 剩余结构矩阵（LANE-CPP-REMAINING）：
+// unionfind / trie / graph / hash / skiplist / bloomfilter / sorting
+// ============================================================================
+
+// ---- unionfind 矩阵（spec/tests/unionfind.json，10 个 case：
+// 6 普通 + 2 KEY_EXISTS + 2 NOT_FOUND）----
+TEST(MatrixRunnerUnionFind, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("unionfind");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- trie 矩阵（spec/tests/trie.json，13 个 case：
+// 7 普通 + 2 KEY_EXISTS + 2 NOT_FOUND + 2 INVALID）----
+TEST(MatrixRunnerTrie, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("trie");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- graph 矩阵（spec/tests/graph.json，8 个 case：
+// 6 普通 + 2 KEY_EXISTS）----
+TEST(MatrixRunnerGraph, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("graph");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- hash 矩阵（spec/tests/hash.json，13 个 case：
+// 7 普通 + 2 KEY_EXISTS + 4 NOT_FOUND）----
+TEST(MatrixRunnerHash, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("hash");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- skiplist 矩阵（spec/tests/skiplist.json，17 个 case：
+// 10 普通 + 2 KEY_EXISTS + 3 NOT_FOUND + 2 EMPTY）----
+TEST(MatrixRunnerSkipList, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("skiplist");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- bloomfilter 矩阵（spec/tests/bloomfilter.json，7 个 case：
+// 7 普通，无 error case——本结构无抛错方法，契约 §4）----
+TEST(MatrixRunnerBloomFilter, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("bloomfilter");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- sorting 矩阵（spec/tests/sorting.json，13 个 case：
+// 13 普通，无 error case——纯函数不抛错，契约 §4）----
+TEST(MatrixRunnerSorting, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("sorting");
   } catch (const dslib_test::RunnerError& e) {
     FAIL() << e.what();
   }
