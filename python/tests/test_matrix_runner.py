@@ -1,10 +1,12 @@
-"""矩阵 runner 测试：十五结构（M1 六 + M2 三 + M3 首批树族三 + M3 次批三）
-各跑一份矩阵 + 对账/error 方向性自检。
+"""矩阵 runner 测试：二十二结构（M1 六 + M2 三 + M3 首批树族三 + M3 次批三 +
+M3 尾批/M4/M5/M6 七）各跑一份矩阵 + 对账/error 方向性自检。
 
-覆盖（WP-T1 DOD + M2/M3 追加）：
+覆盖（WP-T1 DOD + M2/M3/M3b/M3c-M6 追加）：
   - 矩阵全跑通：M1 六结构（stack / seqlist / linklist / doublylinklist /
     queue / deque）+ M2 三结构（string / sparsematrix / glist）+ M3 首批树族
-    （binarytree / bst / heap）+ M3 次批三结构（avl / rbtree / huffman）；
+    （binarytree / bst / heap）+ M3 次批三结构（avl / rbtree / huffman）+
+    M3 尾批/M4/M5/M6 七结构（unionfind / trie / hash / skiplist / bloomfilter /
+    graph / sorting）；
     注：M3 次批 rbtree 矩阵 case 12 存在与契约 CLRS 修复推演不符的期望值
     （见 test_rbtree.py 文件头注），下方 TestMatrixRunnerM3bMatrices 以
     xfail 锁定 rbtree 全量跑通，avl/huffman 全量跑通；
@@ -28,6 +30,8 @@ M1_ADTS = ("stack", "seqlist", "linklist", "doublylinklist", "queue", "deque")
 M2_ADTS = ("string", "sparsematrix", "glist")
 M3_ADTS = ("binarytree", "bst", "heap")
 M3B_ADTS = ("avl", "rbtree", "huffman")
+# M3 尾批 / M4 / M5 / M6 七结构
+M3C_M6_ADTS = ("unionfind", "trie", "hash", "skiplist", "bloomfilter", "graph", "sorting")
 # 矩阵期望值与契约推演一致的结构（可全量跑通）。
 PASSING_ADTS = M1_ADTS + M2_ADTS + M3_ADTS
 
@@ -41,7 +45,11 @@ class TestMatrixRunnerAllMatrices:
         assert run_matrix(adt) is True
 
     def test_all_fifteen_adts_registered(self) -> None:
-        """注册表完备性：十五结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
+        """注册表完备性：十五结构全部注册（少注册 = 该矩阵测试静默缺失）。
+
+        注：M3 尾批/M4/M5/M6 七结构的注册完备性由
+        TestMatrixRunnerM3cM6Matrices.test_all_twenty_two_adts_registered 覆盖。
+        """
         assert set(M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS) <= set(mr.REGISTRY)
 
     def test_unregistered_adt_fails(self) -> None:
@@ -93,6 +101,27 @@ class TestMatrixRunnerM3bMatrices:
         assert run_matrix("rbtree") is True
 
 
+class TestMatrixRunnerM3cM6Matrices:
+    """M3 尾批 / M4 / M5 / M6 七结构矩阵（unionfind / trie / hash / skiplist /
+    bloomfilter / graph / sorting）——全量跑通。
+
+    七结构覆盖词表契合度从高到低的全谱：
+      - hash/skiplist（高契合，与 bst 同构方法集）；
+      - trie/bloomfilter（中等契合，类型/语义特化）；
+      - unionfind/graph（最低契合，核心操作裁剪，最小集）；
+      - sorting（算法函数库，非容器，sort 纯函数）。
+    """
+
+    @pytest.mark.parametrize("adt", M3C_M6_ADTS)
+    def test_matrix_passes(self, adt: str) -> None:
+        """逐矩阵：对账 + 全部 case（普通 out 比对 + error 断言 + 保留词）通过。"""
+        assert run_matrix(adt) is True
+
+    def test_all_twenty_two_adts_registered(self) -> None:
+        """注册表完备性：二十二结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
+        assert set(M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS + M3C_M6_ADTS) <= set(mr.REGISTRY)
+
+
 class TestSpecVersionReconciliation:
     """对账自检（FORMAT.md §5）：错位版本必须导致 False（方向性）。"""
 
@@ -100,8 +129,8 @@ class TestSpecVersionReconciliation:
         return mr.load_matrix(adt)
 
     def test_matrix_spec_version_matches_impl(self) -> None:
-        """十五矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
-        for adt in M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS:
+        """二十二矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
+        for adt in M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS + M3C_M6_ADTS:
             session = mr.REGISTRY[adt]()
             # 不抛即对账通过（check_spec_version 全部通过时静默返回）。
             mr.check_spec_version(self._root_of(adt), session, adt)

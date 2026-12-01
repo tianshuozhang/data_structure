@@ -33,10 +33,11 @@ r/R/matrix_runner.R，只参照行为语义，不搬 C++/R 结构）。
     参数个数不符）同样走失败通道。run_matrix 汇总全部失败返回 False，全部通过返回
     True（失败明细逐行打印到 stderr，供 CI 定位）。
 
-注册表十五结构全量接入：M1 六结构 stack / seqlist / linklist / doublylinklist /
+注册表二十二结构全量接入：M1 六结构 stack / seqlist / linklist / doublylinklist /
 queue / deque（WP-T1）+ M2 三结构 string / sparsematrix / glist + M3 首批树族
-三结构 binarytree / bst / heap + M3 次批三结构 avl / rbtree / huffman
-（按同一三步接入：工厂 + 注册行 + 测试函数）。
+三结构 binarytree / bst / heap + M3 次批三结构 avl / rbtree / huffman + M3 尾批 /
+M4 / M5 / M6 七结构 unionfind / trie / hash / skiplist / bloomfilter / graph /
+sorting（按同一三步接入：工厂 + 注册行 + 测试函数）。
 
 本机无 Python 环境——按 WP-T1 DOD #5 语法人工自查（重点：类型注解、异常处理、
 Json 相等的 kind 门）。本文件只追加（演进规则 §10），不触碰六实现模块。
@@ -52,11 +53,14 @@ from typing import Final, Literal, NoReturn, TypeAlias
 from dslib.avl import Avl
 from dslib.avl import _Node as _AvlNode
 from dslib.binarytree import BinaryTree
+from dslib.bloomfilter import BloomFilter
 from dslib.bst import BST
 from dslib.bst import _Node as _BSTNode
 from dslib.deque import Deque
 from dslib.doublylinklist import DoublyLinkList
 from dslib.glist import GList
+from dslib.graph import Graph
+from dslib.hash import Hash
 from dslib.heap import Heap
 from dslib.huffman import Huffman
 from dslib.huffman import _Node as _HuffNode
@@ -65,9 +69,14 @@ from dslib.queue import Queue
 from dslib.rbtree import RbTree
 from dslib.rbtree import _Node as _RbNode
 from dslib.seqlist import SeqList
+from dslib.skiplist import SkipList
+from dslib.sorting import SPEC_ID as _SortingSpecId
+from dslib.sorting import sort as _sort_func
 from dslib.sparsematrix import SparseMatrix
 from dslib.stack import Stack
 from dslib.string import Str
+from dslib.trie import Trie
+from dslib.unionfind import UnionFind
 
 
 class MatrixRunnerError(Exception):
@@ -1382,9 +1391,313 @@ def make_huffman_session() -> AdtSession:
     )
 
 
+# ============================================================================
+# M3 尾批 / M4 / M5 / M6 七结构会话工厂（unionfind / trie / hash / skiplist /
+# bloomfilter / graph / sorting），行为对齐各契约 §4 方法集 + §5 规范顺序。
+#
+# 七结构的多样性（词表契合度从高到低）：
+#   - hash / skiplist：词表契合度高（与 bst 同构的方法集）；
+#   - trie / bloomfilter：词表契合度中等（insert/contains + 类型/语义特化）；
+#   - unionfind / graph：词表契合度最低（核心操作裁剪，最小集 insert/contains/size/empty/clear）；
+#   - sorting：算法函数库（非容器，sort 纯函数，无 assert_items/assert_size）。
+#
+# assert_items 快照口径因结构而异：
+#   - unionfind：元素值升序 × find 根代表元（本版无 union，恒 = 元素值升序）；
+#   - trie：字典序（深度优先 a-z 升序）；
+#   - hash：插入序（按 insert 调用次序，erase 后保持剩余键相对序）；
+#   - skiplist：升序（底层有序链表顺序）；
+#   - bloomfilter：恒空数组 []（不存储元素本身）；
+#   - graph：顶点编号升序；
+#   - sorting：不适用（纯函数，无 assert_items）。
+# ============================================================================
+
+
+def make_unionfind_session() -> AdtSession:
+    """unionfind 会话工厂（契约 unionfind.md §4 六方法 / §5 规范顺序 = 元素值升序
+    × find 根代表元）。
+
+    本版无 union，每元素自身即根，find 恒返回 e 本身——assert_items 快照 = 元素值
+    升序列表（每元素 find 返回自身）。find 返回整数（Json.integer）。
+    """
+    uf: UnionFind = UnionFind()
+
+    def items() -> list[Json]:
+        # 元素值升序 × find 根代表元（本版无 union，find 恒返回自身 = 元素值升序）。
+        return [Json.integer(x) for x in sorted(uf._parent.keys())]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            uf.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(uf.find(args[0].int_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(uf.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(uf.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(uf.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            uf.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(
+            f"unionfind: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(spec_id=UnionFind.SPEC_ID, size=uf.size, items=items, call=call)
+
+
+def make_trie_session() -> AdtSession:
+    """trie 会话工厂（契约 trie.md §4 六方法 / §5 规范顺序 = 字典序）。
+
+    元素类型为短字符串（FORMAT.md §2 白名单允许）。insert/find 带字符串参数
+    （args[0].str_v）；contains 谓词路径不报参数错（对空/非 a-z 返回 false，
+    与 insert/find 抛 INVALID 区分——§4 #3 补充约定）。
+    assert_items 快照 = 字典序字符串序列（深度优先 a-z 升序）。
+    """
+    t: Trie = Trie()
+
+    def items() -> list[Json]:
+        return [Json.string(s) for s in t]  # __iter__ 即字典序（契约 §5）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].str_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.string(t.find(args[0].str_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].str_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"trie: method '{method}' is not in the matrix word list")
+
+    return AdtSession(spec_id=Trie.SPEC_ID, size=t.size, items=items, call=call)
+
+
+def make_hash_session() -> AdtSession:
+    """hash 会话工厂（契约 hash.md §4 七方法 / §5 规范顺序 = 插入序）。
+
+    元素类型为整数（key-only）。assert_items 快照 = 插入序（按 insert 调用次序，
+    erase 后保持剩余键原始插入相对序——不变量 5）。find 返回键本身（Json.integer）。
+    """
+    h: Hash = Hash()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in h]  # __iter__ 即插入序（契约 §5）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            h.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            h.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(h.find(args[0].int_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(h.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(h.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(h.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            h.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"hash: method '{method}' is not in the matrix word list")
+
+    return AdtSession(spec_id=Hash.SPEC_ID, size=h.size, items=items, call=call)
+
+
+def make_skiplist_session() -> AdtSession:
+    """skiplist 会话工厂（契约 skiplist.md §4 九方法 / §5 规范顺序 = 升序）。
+
+    元素类型为整数（key-only）。assert_items 快照 = 升序（底层有序链表顺序）。
+    min/max 返回最小/最大键（Json.integer）。跳表非树结构，不提供 traverse
+    （assert_preorder 等树遍历断言不适用——契约 §5）。
+    """
+    sl: SkipList = SkipList()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in sl]  # __iter__ 即升序（契约 §5）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            sl.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            sl.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(sl.find(args[0].int_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(sl.contains(args[0].int_v))
+        if method == "min":
+            require_args(method, args, 0)
+            return Json.integer(sl.min())
+        if method == "max":
+            require_args(method, args, 0)
+            return Json.integer(sl.max())
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(sl.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(sl.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            sl.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(
+            f"skiplist: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(spec_id=SkipList.SPEC_ID, size=sl.size, items=items, call=call)
+
+
+def make_bloomfilter_session() -> AdtSession:
+    """bloomfilter 会话工厂（契约 bloomfilter.md §4 五方法 / §5 规范顺序 = 恒空）。
+
+    元素类型为整数。assert_items 快照恒为 []（布隆过滤器不存储元素本身——§5）。
+    insert 幂等置位不查重（无 KEY_EXISTS）。contains 含假阳性语义（矩阵仅对已
+    insert 元素断言 true——无假阴性保证）。无 error 用例（无抛错方法）。
+    """
+    bf: BloomFilter = BloomFilter()
+
+    def items() -> list[Json]:
+        return []  # 恒空数组（契约 §5：布隆过滤器不存储元素本身）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            bf.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(bf.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(bf.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(bf.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            bf.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(
+            f"bloomfilter: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(spec_id=BloomFilter.SPEC_ID, size=bf.size, items=items, call=call)
+
+
+def make_graph_session() -> AdtSession:
+    """graph 会话工厂（契约 graph.md §4 五方法 / §5 规范顺序 = 顶点编号升序）。
+
+    元素类型为非负整数（顶点编号 ≥ 0）。本版无边操作（词表契合度最低——§1 裁剪），
+    顶点孤立（度为 0）。assert_items 快照 = 顶点编号升序列表。
+    """
+    g: Graph = Graph()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in g]  # __iter__ 即顶点编号升序（契约 §5）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            g.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(g.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(g.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(g.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            g.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"graph: method '{method}' is not in the matrix word list")
+
+    return AdtSession(spec_id=Graph.SPEC_ID, size=g.size, items=items, call=call)
+
+
+def make_sorting_session() -> AdtSession:
+    """sorting 会话工厂（契约 sorting.md §4 一函数 sort / §5 不适用）。
+
+    sorting 是算法函数库（非容器）：sort 为无状态纯函数（输入数组 → 输出有序数组）。
+    矩阵 op 为 ["sort", [乱序数组]]，out 为 [有序数组]（直接在 op 参数和 out 中
+    记录数组，不需要 assert_items/assert_size——契约 §4 矩阵格式适配）。
+
+    会话工厂适配：无实例化对象，call 分派到 dslib.sorting.sort 纯函数；size 恒返回 0
+    （无 size 概念，矩阵不安排 assert_size）；items 恒返回 []（无 assert_items 概念，
+    矩阵不安排 assert_items）。SPEC_ID 为函数库层声明（非对象常量）。
+    """
+
+    def items() -> list[Json]:
+        return []  # 不适用（算法函数库，无 assert_items——契约 §5）
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "sort":
+            require_args(method, args, 1)
+            # 入端：op 实参是同质整数数组（kind = "arr"）→ list[int]；
+            # 出端：sort 返回升序 list[int] → Json.array([Json.integer(x), ...])。
+            arr_arg = args[0]
+            if arr_arg.kind != "arr":
+                raise MatrixRunnerError(
+                    "sorting: sort argument must be an integer array"
+                )
+            int_arr: list[int] = []
+            for elem in arr_arg.arr_v:
+                if elem.kind != "int":
+                    raise MatrixRunnerError(
+                        "sorting: sort argument must be a homogeneous integer array"
+                    )
+                int_arr.append(elem.int_v)
+            result = _sort_func(int_arr)  # 纯函数，不修改输入（契约 §2 不变量 3）
+            return Json.array([Json.integer(x) for x in result])
+        raise MatrixRunnerError(
+            f"sorting: method '{method}' is not in the matrix word list"
+        )
+
+    return AdtSession(spec_id=_SortingSpecId, size=lambda: 0, items=items, call=call)
+
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
-# M1 六结构（WP-T1）+ M2 三结构 + M3 首批树族三结构 + M3 次批三结构——
-# 十五结构全注册。
+# M1 六结构（WP-T1）+ M2 三结构 + M3 首批树族三结构 + M3 次批三结构 +
+# M3 尾批 / M4 / M5 / M6 七结构——二十二结构全注册。
 REGISTRY: Final[dict[str, SessionFactory]] = {
     "stack": make_stack_session,
     "seqlist": make_seqlist_session,
@@ -1401,6 +1714,13 @@ REGISTRY: Final[dict[str, SessionFactory]] = {
     "avl": make_avl_session,
     "rbtree": make_rbtree_session,
     "huffman": make_huffman_session,
+    "unionfind": make_unionfind_session,
+    "trie": make_trie_session,
+    "hash": make_hash_session,
+    "skiplist": make_skiplist_session,
+    "bloomfilter": make_bloomfilter_session,
+    "graph": make_graph_session,
+    "sorting": make_sorting_session,
 }
 
 
