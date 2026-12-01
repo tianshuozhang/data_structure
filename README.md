@@ -1,9 +1,8 @@
 <div align="center">
 
-# 📚 dslib — 教科书级数据结构库
+# 📚 dslib
 
 **Textbook-grade data structures in five languages, one shared contract**
-**五语言共享同一契约的教科书级数据结构库**
 
 ![C++](https://img.shields.io/badge/C++-✅-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-✅-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -16,34 +15,57 @@
 
 ---
 
-## 📖 简介
+## English
 
-**English** — A textbook-grade data structure library covering the 408 / Yan Weimin curriculum, implemented in C++, Python, R, Ruby and PHP. All five share one API contract and one JSON test-matrix suite, so behavior stays consistent across languages. Teaching-first: every implementation is readable line by line.
+### What is dslib?
 
-**中文** — 一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**（教学验证赛道），提供 **C++ / Python / R / Ruby / PHP** 五种语言实现。五语言不共享代码，但共享**同一 API 契约**与**同一测试矩阵**——同名方法、同参数、同错误行为，学会一门即可无缝切换。
+A textbook-grade data structure library covering the 408 / Yan Weimin
+curriculum — linear lists, stacks, queues, trees, graphs, searching and
+sorting — implemented in **C++, Python, R, Ruby and PHP**.
 
-三重价值：
+All five languages share **one API contract** and **one JSON test-matrix
+suite**: same method names, same parameters, same error behavior. Learn
+one language's API and you know them all.
 
-1. **学习/教学范本**——可读性优先：每个实现逐行可被「刚学完该结构理论课的学生」读懂；文件头注释标教材章节（严蔚敏/王道）、每方法复杂度表（best/avg/worst/space）、与教材 1-based 下标的差异说明。
-2. **补全语言生态缺口**——Python 缺统一全套 ADT 的「全家桶」，R 的栈/队列/堆/有序结构近乎真空；本库一次补齐。
-3. **跨语言行为一致性**——五语言实现跑**同一份 JSON 测试矩阵**，行为对账靠机器而非口头约定。
+### Positioning
 
-**定位红线**：不做工业性能竞争（C++ 不替代 STL、Python 极致性能建议 sortedcontainers）、不做并发安全、不做持久化/分布式结构。
+- **Teaching-first**: every implementation is readable line by line by a
+  student who just finished the corresponding theory chapter. File-header
+  comments cite the textbook section (Yan Weimin / Wangdao), complexity
+  tables (best / avg / worst / space), and 0-based vs textbook 1-based
+  differences.
+- **Filling ecosystem gaps**: Python lacks a unified ADT "全家桶"; R has
+  almost no stack / queue / heap / ordered structures; Ruby's algorithms
+  gem is unmaintained. dslib fills these in one consistent package.
+- **Cross-language consistency**: five implementations run the **same JSON
+  test matrix** — behavior parity is verified by machine, not by promise.
 
-## 🧩 功能
+**Not competing with**: STL, Boost, sortedcontainers, or any industrial
+library. No concurrency, no persistence, no distributed structures.
 
-- **线性表**：顺序表（seqlist）、单链表（linklist，带头结点）、双链表（doublylinklist，头尾双哨兵）
-- **受限线性表**：栈（stack）、队列（queue）、双端队列（deque）
-- **串**（string，字符线性表）
-- **数组**：稀疏矩阵（sparsematrix，三元组 + 字典序不变量）
-- **广义表**（glist，递归结构）
-- 持续扩展中：树、堆、并查集、Trie、图、查找、排序
+### Features
 
-统一 API：`get_at / set_at / insert_at / remove_at / append / size / empty / clear / contains`（线性表族）；`push / pop / top`（栈）；`enqueue / dequeue / front`（队列）。错误行为统一错误码（`dslib.EMPTY / dslib.BOUNDS / dslib.INVALID`，映射为各语言原生异常）。
+| Category | Structures |
+|---|---|
+| Linear list | seqlist, linklist (dummy head), doublylinklist (sentinel) |
+| Restricted | stack, queue, deque |
+| String | string (character linear list) |
+| Array | sparsematrix (triples + lexicographic invariant) |
+| Generalized list | glist (recursive) |
+| Tree | binarytree, bst, avl, rbtree, heap, huffman |
+| Graph | graph (vertex-set manager; edge ops planned) |
+| Searching | hash (chaining), skiplist, bloomfilter, trie, unionfind |
+| Sorting | sort (pure function, merge sort) |
 
-## 🚀 安装与使用
+Unified API: `insert / erase / find / contains / size / empty / clear`
+plus per-family methods (`push / pop / top` for stack, `enqueue / dequeue /
+front` for queue, etc.). Errors carry machine-readable codes
+(`dslib.EMPTY / dslib.BOUNDS / dslib.INVALID`) mapped to each language's
+native exceptions.
 
-### C++（header-only，无需构建）
+### Usage
+
+**C++** (header-only, no build needed):
 
 ```cpp
 #include "ds/stack.hpp"
@@ -52,8 +74,7 @@ int main() {
   ds::Stack<int> s;
   s.push(1);
   s.push(2);
-  int popped = s.pop();   // 2 —— pop 返回被移除元素
-  // s.pop();             // 空栈抛 std::out_of_range，消息含 "dslib.EMPTY"
+  s.pop();   // → 2
 }
 ```
 
@@ -61,7 +82,7 @@ int main() {
 g++ -std=c++17 -I cpp/include demo.cpp -o demo
 ```
 
-### Python
+**Python**:
 
 ```python
 from dslib import Stack
@@ -69,46 +90,131 @@ from dslib import Stack
 s: Stack[int] = Stack()
 s.push(1)
 s.push(2)
-top = s.top()          # 2
-popped = s.pop()       # 2（pop 返回被移除元素）
-# s.pop()              # 空栈抛 IndexError，消息含 "dslib.EMPTY"
+s.pop()   # → 2
 ```
 
-全量类型注解（py.typed），`pip install -e python/` 后配合 mypy --strict 使用。
-
-### R（R6 类）
+**R** (R6 classes, reference semantics, `$clone()` for deep copy):
 
 ```r
-source("r/R/stack_class.R")   # 或安装包后 library(dslib)
+library(dslib)   # or: source("r/R/stack_class.R")
 s <- Stack$new()
 s$push(1L)
 s$push(2L)
-s$top()     # 2
-s$pop()     # 2（返回被移除元素）
-# s$pop()   # 空栈 stop()，消息含 "dslib.EMPTY"
+s$pop()   # → 2
 ```
 
-R6 引用语义，深拷贝用 `$clone()`。
+**Ruby**:
 
-## 🧪 一致性保证
+```ruby
+require "ds"
+s = Ds::Stack.new
+s.push(1)
+s.push(2)
+s.pop   # → 2
+```
 
-- **契约**：每个结构一份七节契约（`spec/containers/*.md`）——教材对应、状态不变量、五语言复制语义、方法签名与复杂度、迭代顺序、演进规则、矩阵引用。
-- **测试矩阵**：`spec/tests/*.json` 同一份操作序列在五语言执行同一断言；`assert_items` 校验内部状态快照，error case 校验异常类型与错误码。
-- **SPEC_ID 对账**：每个实现类携带 `SPEC_ID = "dslib.<adt>@<version>"`，与矩阵版本对账防漂移。
+### Documentation
 
-## 📄 文档
+- `spec/` — API contracts, closed vocabulary, error-code mapping, test
+  matrices (the single source of truth for all five languages)
+- `cpp/README.md` · `python/README.md` · `r/README.md` — per-language
+  details
+- `docs/` — research report and development guide
 
-| 文档 | 内容 |
+### License
+
+MIT
+
+---
+
+## 中文
+
+### dslib 是什么？
+
+一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**——线性表、栈队列、树、图、查找、排序——提供 **C++ / Python / R / Ruby / PHP** 五种语言实现。
+
+五语言不共享代码，但共享**同一 API 契约**与**同一测试矩阵**：同名方法、同参数、同错误行为。学会一门即可无缝切换。
+
+### 定位
+
+- **教学优先**：每个实现逐行可被「刚学完该结构理论课的学生」读懂。文件头注释标教材章节（严蔚敏 / 王道）、每方法复杂度表（best / avg / worst / space）、与教材 1-based 下标的差异说明。
+- **补全生态缺口**：Python 缺统一全套 ADT 的「全家桶」；R 的栈 / 队列 / 堆 / 有序结构近乎真空；Ruby 的 algorithms gem 已停更。dslib 一次补齐。
+- **跨语言行为一致性**：五语言实现跑**同一份 JSON 测试矩阵**，行为对账靠机器而非口头约定。
+
+**不做**：工业性能竞争（C++ 不替代 STL、Python 极致性能建议 sortedcontainers）、并发安全、持久化 / 分布式结构。
+
+### 功能
+
+| 分类 | 结构 |
 |---|---|
-| [spec/](spec/) | API 契约、封闭词表、错误码映射、测试矩阵 |
-| [cpp/README.md](cpp/README.md) · [python/README.md](python/README.md) · [r/README.md](r/README.md) | 各语言详细使用说明 |
-| [docs/调研报告.md](docs/调研报告.md) | 立项调研：各语言生态缺口与定位依据 |
-| [docs/开发文档.md](docs/开发文档.md) | 贡献与开发规范（契约模板、代码规范、CI 门禁） |
+| 线性表 | 顺序表、单链表（带头结点）、双链表（双哨兵） |
+| 受限线性表 | 栈、队列、双端队列 |
+| 串 | 字符线性表 |
+| 数组 | 稀疏矩阵（三元组 + 字典序不变量） |
+| 广义表 | 递归结构 |
+| 树 | 二叉树、二叉排序树、AVL、红黑树、堆、哈夫曼树 |
+| 图 | 顶点集管理（边操作规划中） |
+| 查找 | 哈希表（链地址法）、跳表、布隆过滤器、字典树、并查集 |
+| 排序 | 排序纯函数（归并排序） |
 
-## 🗃 legacy 代码说明
+统一 API：`insert / erase / find / contains / size / empty / clear`，加上各结构特有方法（栈 `push / pop / top`，队列 `enqueue / dequeue / front` 等）。错误行为统一错误码（`dslib.EMPTY / dslib.BOUNDS / dslib.INVALID`），映射为各语言原生异常。
 
-仓库根的 `线性表/` 与 `栈、队列和数组/` 是项目早期（408 备考时代）的 C++ 实现存档，仅作历史保留，不维护不使用；现行实现见 `cpp/include/ds/`。
+### 用法
 
-## License
+**C++**（header-only，无需构建）：
+
+```cpp
+#include "ds/stack.hpp"
+
+int main() {
+  ds::Stack<int> s;
+  s.push(1);
+  s.push(2);
+  s.pop();   // → 2
+}
+```
+
+```bash
+g++ -std=c++17 -I cpp/include demo.cpp -o demo
+```
+
+**Python**：
+
+```python
+from dslib import Stack
+
+s: Stack[int] = Stack()
+s.push(1)
+s.push(2)
+s.pop()   # → 2
+```
+
+**R**（R6 类，引用语义，`$clone()` 深拷贝）：
+
+```r
+library(dslib)   # 或：source("r/R/stack_class.R")
+s <- Stack$new()
+s$push(1L)
+s$push(2L)
+s$pop()   # → 2
+```
+
+**Ruby**：
+
+```ruby
+require "ds"
+s = Ds::Stack.new
+s.push(1)
+s.push(2)
+s.pop   # → 2
+```
+
+### 文档
+
+- `spec/` — API 契约、封闭词表、错误码映射、测试矩阵（五语言的唯一事实源）
+- `cpp/README.md` · `python/README.md` · `r/README.md` — 各语言详细说明
+- `docs/` — 调研报告与开发文档
+
+### 开源协议
 
 MIT
