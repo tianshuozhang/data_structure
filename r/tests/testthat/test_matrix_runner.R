@@ -56,13 +56,29 @@ test_that("glist 矩阵：全部 case 跑通（对账 + 7 普通 + 3 BOUNDS + 2 
   expect_error(matrix_run("glist"), NA)
 })
 
+# ---- M3 树族三矩阵（WP-M3-R）----
+# 矩阵缺陷已修复（551af05：bst case 4 前驱替代 + 补 erase 根 case；
+# heap case 3 sift-up 层序）——「预期失败」锁解锁，恢复全量 NA 断言。
+test_that("binarytree 矩阵：全部 case 跑通（对账 + 11 普通 + 2 NOT_FOUND）", {
+  expect_error(matrix_run("binarytree"), NA)
+})
+
+test_that("bst 矩阵：全部 case 跑通（对账 + 17 case，含矩阵修复后的前驱替代 case）", {
+  expect_error(matrix_run("bst"), NA)
+})
+
+test_that("heap 矩阵：全部 case 跑通（对账 + 15 case，含 sift-up 层序修复 case）", {
+  expect_error(matrix_run("heap"), NA)
+})
+
 # ---- 自检面（runner 行为契约的定向验证，对齐 cpp 版的 SpecVersionReconciliation）----
 
 test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5）", {
   # 逐矩阵核验 runner 的启动对账逻辑真实生效（不因恰好全过而掩盖）。
   for (adt in c("stack", "seqlist", "linklist",
                 "doublylinklist", "queue", "deque",
-                "string", "sparsematrix", "glist")) {
+                "string", "sparsematrix", "glist",
+                "binarytree", "bst", "heap")) {
     registry <- dslib:::matrix_registry()
     session <- registry[[adt]]()
     root <- dslib:::matrix_load(adt)
@@ -124,11 +140,12 @@ test_that("NULL 与 NA 区分：矩阵 null 恒映射 R 的 NULL（类型敏感�
   expect_false(dslib:::json_equal(dslib:::json_value_null(), na_as_int))
 })
 
-test_that("注册表：九结构全部注册（每结构一个 session 工厂）", {
+test_that("注册表：十二结构全部注册（每结构一个 session 工厂）", {
   registry <- dslib:::matrix_registry()
   expected <- c("stack", "seqlist", "linklist",
                 "doublylinklist", "queue", "deque",
-                "string", "sparsematrix", "glist")
+                "string", "sparsematrix", "glist",
+                "binarytree", "bst", "heap")
   for (adt in expected) {
     expect_true(is.function(registry[[adt]]),
                 info = paste(adt, "session factory should be registered"))
@@ -137,6 +154,12 @@ test_that("注册表：九结构全部注册（每结构一个 session 工厂）
   s1 <- registry$stack()
   s2 <- registry$stack()
   expect_false(identical(s1, s2))
+  # M3 树族三结构：会话提供遍历观测入口（树遍历断言词的 runner 侧对应物）。
+  for (adt in c("binarytree", "bst", "heap")) {
+    session <- registry[[adt]]()
+    expect_true(is.function(session$traverse),
+                info = paste(adt, "session should expose traverse()"))
+  }
 })
 
 test_that("参数个数校验：op 带错参数个数时 runner 报错（词表封闭）", {
