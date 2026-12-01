@@ -27,12 +27,16 @@
 
 #pragma once
 
+#include "ds/avl.hpp"
 #include "ds/binarytree.hpp"
 #include "ds/bst.hpp"
 #include "ds/heap.hpp"
+#include "ds/huffman.hpp"
+#include "ds/rbtree.hpp"
 
 #include <cstddef>   // std::size_t
 #include <iterator>  // std::make_move_iterator
+#include <queue>     // std::queue（Huffman 层序 BFS）
 #include <utility>   // std::move
 #include <vector>
 
@@ -89,6 +93,137 @@ struct TreeProbe {
   // 经推导使用、不命名——见文件头「类型口径」条）。
   template <typename T> static std::vector<T> dfs_bst(const Bst<T>& tree, Order order) {
     return dfs_node(tree.root_.get(), order);
+  }
+
+  // ---- avl 链式结点的深度优先遍历（与 bst 同构：结点字段 key/left/right
+  // 一致，duck-typed 模板复用）----
+  template <typename T> static std::vector<T> dfs_avl(const Avl<T>& tree, Order order) {
+    return dfs_node(tree.root_.get(), order);
+  }
+
+  // ---- rbtree 链式结点的深度优先遍历（同构：字段 key/left/right 一致）----
+  template <typename T> static std::vector<T> dfs_rbtree(const RbTree<T>& tree, Order order) {
+    return dfs_node(tree.root_.get(), order);
+  }
+
+  // ---- huffman 链式结点的深度优先遍历（归一后 forest_[0] 为唯一树根）----
+  template <typename T> static std::vector<T> dfs_huffman(const Huffman<T>& tree, Order order) {
+    if (tree.forest_.empty()) {
+      return {};
+    }
+    return dfs_node(tree.forest_[0].get(), order);
+  }
+
+  // ---- huffman 层序快照（assert_items 口径：契约 §5 规范顺序 = 层序 BFS）----
+  // huffman 树非完全二叉树（合并产生的内部结点高度不一），层序须 BFS 而非
+  // 数组顺序。逐层从左到右，忽略空子树（只收集实际结点）。
+  template <typename T> static std::vector<T> items(const Huffman<T>& tree) {
+    if (tree.forest_.empty()) {
+      return {};
+    }
+    std::vector<T> out;
+    std::queue<const typename Huffman<T>::Node*> q;
+    q.push(tree.forest_[0].get());
+    while (!q.empty()) {
+      const auto* n = q.front();
+      q.pop();
+      out.push_back(n->key);
+      if (n->left) {
+        q.push(n->left.get());
+      }
+      if (n->right) {
+        q.push(n->right.get());
+      }
+    }
+    return out;
+  }
+
+  // ---- AVL 平衡不变量白盒校验（契约 §4 补充约定：BF ∈ {-1,0,1} + 高度域一致）----
+  // 友元可直接访问 Avl::Node（私有嵌套类型）。返回 true = 全树平衡且高度域正确。
+  template <typename T> static bool check_avl_balance(const Avl<T>& tree) {
+    int height = 0;
+    return avl_balance_ok<typename Avl<T>::Node>(tree.root_.get(), height);
+  }
+
+  // 取 AVL 根裸指针（测试侧递归扫描用）。
+  template <typename T> static const typename Avl<T>::Node* root_of_avl(const Avl<T>& tree) {
+    return tree.root_.get();
+  }
+
+  // 取 Huffman 根裸指针（归一后 forest_[0] 为唯一树根；空容器返回 nullptr）。
+  // 测试侧父权和校验用（friend 授权访问私有 forest_ 与 Node）。
+  template <typename T> static const typename Huffman<T>::Node* root_of_huffman(const Huffman<T>& tree) {
+    if (tree.forest_.empty()) {
+      return nullptr;
+    }
+    return tree.forest_[0].get();
+  }
+
+  // ---- 红黑性质五条白盒校验（契约 §4 补充约定，单元测试实现层职责）----
+  // 友元可访问 RbTree::Node 与 Color。返回 true = 五性质全满足。
+  //   ①非红即黑；②根黑；③叶（NIL）黑；④红结点两孩子黑；⑤黑路同。
+  template <typename T> static bool check_rb_properties(const RbTree<T>& tree) {
+    using Node = typename RbTree<T>::Node;
+    using Color = typename RbTree<T>::Color;
+    Node* root = tree.root_.get();
+    if (root == nullptr) {
+      return true;  // 空树：性质平凡成立
+    }
+    if (root->color != Color::Black) {  // 性质 ②
+      return false;
+    }
+    int bh = rb_check<Node, Color>(root, Color::Red, Color::Black);
+    return bh >= 0;
+  }
+
+  // 取 RbTree 结点颜色（测试侧白盒校验用）。0=red, 1=black, -1=未找到。
+  template <typename T>
+  static int rb_color(const RbTree<T>& tree, const T& key) {
+    using Color = typename RbTree<T>::Color;
+    const typename RbTree<T>::Node* cur = tree.root_.get();
+    while (cur) {
+      if (key == cur->key) {
+        return cur->color == Color::Red ? 0 : 1;
+      }
+      cur = (key < cur->key) ? cur->left.get() : cur->right.get();
+    }
+    return -1;
+  }
+
+ private:
+  // AVL 平衡校验递归（友元可访问 Node 私有嵌套类型与 height 字段）。
+  template <typename Node>
+  static bool avl_balance_ok(const Node* n, int& height) {
+    if (n == nullptr) {
+      height = 0;
+      return true;
+    }
+    int lh = 0, rh = 0;
+    if (!avl_balance_ok(n->left.get(), lh)) return false;
+    if (!avl_balance_ok(n->right.get(), rh)) return false;
+    int bf = lh - rh;
+    if (bf < -1 || bf > 1) return false;  // 性质：BF ∈ {-1,0,1}
+    height = 1 + (lh > rh ? lh : rh);
+    return n->height == height;  // 高度域一致性
+  }
+
+  // 红黑性质 ④ + ⑤ 递归校验。返回子树黑高（性质 ⑤ 不满足返回 -1）。
+  // 性质 ③（NIL 黑）由 nullptr 视为黑天然成立（返回黑高 1）。
+  template <typename Node, typename Color>
+  static int rb_check(const Node* n, Color red, Color black) {
+    if (n == nullptr) {
+      return 1;  // NIL 黑：黑高贡献 1（性质 ③）
+    }
+    bool is_red = (n->color == red);
+    if (is_red) {  // 性质 ④：红结点的两孩子必黑
+      if (n->left && n->left->color == red) return -1;
+      if (n->right && n->right->color == red) return -1;
+    }
+    int lbh = rb_check(n->left.get(), red, black);
+    int rbh = rb_check(n->right.get(), red, black);
+    if (lbh < 0 || rbh < 0) return -1;
+    if (lbh != rbh) return -1;  // 性质 ⑤：黑路同
+    return lbh + (is_red ? 0 : 1);  // 黑结点贡献黑高 +1
   }
 
  private:

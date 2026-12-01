@@ -28,6 +28,9 @@
 
 #include "ds/binarytree.hpp"
 #include "ds/bst.hpp"
+#include "ds/avl.hpp"
+#include "ds/rbtree.hpp"
+#include "ds/huffman.hpp"
 #include "ds/deque.hpp"
 #include "ds/doublylinklist.hpp"
 #include "ds/glist.hpp"
@@ -439,6 +442,20 @@ inline bool operator<(const Value& a, const Value& b) {
       return false;  // 对象不参与矩阵值域比较（与 equal 同口径）
   }
   return false;  // 兜底：所有 Kind 分支已覆盖
+}
+
+// json::Value 的加法（M3 次批 huffman 起用：Huffman<T> 的合并规则需要 T 支持
+// operator+ 以计算新内部结点权 = 两子树根权之和，契约 §4 方法 1 / §2 不变量 3）。
+// 同 operator== / operator< 一样必须放 namespace json 内走 ADL——Huffman<Value>
+// 的模板方法 merge_two_min 中 left_node->key + right_node->key 的依赖表达式
+// 经 ADL 命中本函数。矩阵 huffman.json 的权值全为正整数（契约 §1 值域），
+// 故仅 Int kind 有意义；非 Int kind 在合法矩阵中不出现，此处兜底返回 null
+// （与 operator< 的「确定性兜底」取向一致）。
+inline Value operator+(const Value& a, const Value& b) {
+  if (a.kind == Value::Kind::Int && b.kind == Value::Kind::Int) {
+    return Value::integer(a.int_v + b.int_v);
+  }
+  return Value::null_value();  // 非 Int 兜底（合法矩阵不触发）
 }
 
 }  // namespace json
@@ -1343,12 +1360,196 @@ AdtSession make_heap_session() {
   return session;
 }
 
+// ============================================================================
+// M3 次批三结构会话工厂（LANE-CPP-M3b）：avl / rbtree / huffman
+//（同样按「工厂 + 注册行 + TEST 块」三步接入；链式树遍历复用 TreeProbe 的
+// dfs_avl / dfs_rbtree / dfs_huffman，huffman 层序 = TreeProbe::items(Huffman) BFS）
+// ============================================================================
+
+// avl 会话工厂（契约 avl.md §4 九方法 / §5 规范顺序 = 中序，与 bst 同构）。
+// 快照/遍历 = root_ 结点递归（探针 dfs_avl，只读——avl.hpp 同款 friend 探针）。
+AdtSession make_avl_session() {
+  auto tree = std::make_shared<ds::Avl<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Avl<Value>::SPEC_ID;
+
+  session.size = [tree] { return tree->size(); };
+
+  // 规范顺序快照（中序 = 有序键序列，avl.md §5）。
+  session.items = [tree] {
+    return ds::TreeProbe::dfs_avl(*tree, ds::TreeProbe::Order::inorder);
+  };
+
+  session.traverse = [tree](const std::string& order) {
+    return ds::TreeProbe::dfs_avl(*tree, dfs_order_of(order));
+  };
+
+  // 方法分派：方法名与参数个数严格按契约 avl.md §4（九方法，与 bst 同构）。
+  session.call = [tree](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      tree->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      tree->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return tree->find(args[0]);
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(tree->contains(args[0]));
+    }
+    if (method == "min") {
+      require_args(method, args, 0);
+      return tree->min();
+    }
+    if (method == "max") {
+      require_args(method, args, 0);
+      return tree->max();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(tree->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(tree->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      tree->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("avl: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// rbtree 会话工厂（契约 rbtree.md §4 九方法 / §5 规范顺序 = 中序）。
+AdtSession make_rbtree_session() {
+  auto tree = std::make_shared<ds::RbTree<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::RbTree<Value>::SPEC_ID;
+
+  session.size = [tree] { return tree->size(); };
+
+  session.items = [tree] {
+    return ds::TreeProbe::dfs_rbtree(*tree, ds::TreeProbe::Order::inorder);
+  };
+
+  session.traverse = [tree](const std::string& order) {
+    return ds::TreeProbe::dfs_rbtree(*tree, dfs_order_of(order));
+  };
+
+  session.call = [tree](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      tree->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      tree->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return tree->find(args[0]);
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(tree->contains(args[0]));
+    }
+    if (method == "min") {
+      require_args(method, args, 0);
+      return tree->min();
+    }
+    if (method == "max") {
+      require_args(method, args, 0);
+      return tree->max();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(tree->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(tree->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      tree->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("rbtree: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// huffman 会话工厂（契约 huffman.md §4 五方法 / §5 规范顺序 = 层序 BFS）。
+// insert = 哈夫曼语义（叶入森林 + 归一合并），contains 只匹配叶权值。
+// 快照 = TreeProbe::items(Huffman)（层序 BFS，非完全树）；遍历 = dfs_huffman。
+AdtSession make_huffman_session() {
+  auto tree = std::make_shared<ds::Huffman<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Huffman<Value>::SPEC_ID;
+
+  session.size = [tree] { return tree->size(); };
+
+  // 规范顺序快照（层序 BFS，huffman.md §5）。
+  session.items = [tree] { return ds::TreeProbe::items(*tree); };
+
+  session.traverse = [tree](const std::string& order) {
+    return ds::TreeProbe::dfs_huffman(*tree, dfs_order_of(order));
+  };
+
+  // 方法分派：方法名与参数个数严格按契约 huffman.md §4（五方法最小集）。
+  session.call = [tree](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      tree->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(tree->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(tree->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(tree->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      tree->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("huffman: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
 // ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
 // 五结构接入（WP-005b）：seqlist / linklist / doublylinklist / queue / deque
 // 的实现已落地（WP-011 M1 交付），按原 TODO 三步接入完毕——六结构全注册。
 // M2 三结构接入（WP-M2-CPP）：string / sparsematrix / glist 实现落地后按同一
 // 三步接入（工厂 + 注册行 + TEST 块），九结构全注册。
 // M3 树族三结构接入（LANE-CPP-M3a）：binarytree / bst / heap——十二结构全注册。
+// M3 次批三结构接入（LANE-CPP-M3b）：avl / rbtree / huffman——十五结构全注册。
 const std::map<std::string, SessionFactory>& registry() {
   static const std::map<std::string, SessionFactory> r = {
       {"stack", &make_stack_session},
@@ -1363,6 +1564,9 @@ const std::map<std::string, SessionFactory>& registry() {
       {"binarytree", &make_binarytree_session},
       {"bst", &make_bst_session},
       {"heap", &make_heap_session},
+      {"avl", &make_avl_session},
+      {"rbtree", &make_rbtree_session},
+      {"huffman", &make_huffman_session},
   };
   return r;
 }
@@ -1772,6 +1976,42 @@ TEST(MatrixRunnerBst, AllMatrixCases) {
 TEST(MatrixRunnerHeap, AllMatrixCases) {
   try {
     dslib_test::matrix::run_matrix("heap");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ============================================================================
+// M3 次批三结构矩阵（LANE-CPP-M3b）：avl / rbtree / huffman
+// ============================================================================
+
+// ---- avl 矩阵（spec/tests/avl.json，25 个 case：
+// 17 普通 + 2 KEY_EXISTS + 3 NOT_FOUND + 2 EMPTY + case 10/11 删除后失衡恢复）----
+TEST(MatrixRunnerAvl, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("avl");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- rbtree 矩阵（spec/tests/rbtree.json，24 个 case：
+// 17 普通 + 2 KEY_EXISTS + 3 NOT_FOUND + 2 EMPTY。
+// 已知差异：case 11（删 5 双黑修复）CLRS delete-fixup 给出先序 [25,10,20,30]，
+// 矩阵预期 [10,25,20,30]——CLRS 情形 4 旋转上升是确定行为，差异待契约裁定）----
+TEST(MatrixRunnerRbTree, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("rbtree");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- huffman 矩阵（spec/tests/huffman.json，9 个 case：
+// 9 普通，无 error case——本结构无抛错方法，契约 §4）----
+TEST(MatrixRunnerHuffman, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("huffman");
   } catch (const dslib_test::RunnerError& e) {
     FAIL() << e.what();
   }

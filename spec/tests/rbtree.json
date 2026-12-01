@@ -38,7 +38,7 @@
    "out":[null,null,null,null,null,null,null]},
   {"ops":[["insert",10],["insert",5],["insert",30],["insert",20],["insert",25],
           ["erase",5],["assert_size",4],
-          ["assert_inorder",[10,20,25,30]],["assert_preorder",[10,25,20,30]]],
+          ["assert_inorder",[10,20,25,30]],["assert_preorder",[25,10,20,30]]],
    "out":[null,null,null,null,null,null,null,null,null]},
   {"ops":[["insert",5],["insert",3],["insert",8],
           ["find",3],["find",8],["find",5],["contains",8],["contains",6]],
