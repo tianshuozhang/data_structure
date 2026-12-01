@@ -1,0 +1,48 @@
+name: php
+
+# PHP 包 CI：php-cs-fixer --dry-run + PHPUnit（开发文档 §5 PHP 条目 / §16.4 php 车道）。
+# 矩阵选 PHP 8.2 + 8.x 双版本：8.2 对齐 composer.json require 下界（含
+# declare_strict_types / readonly / 枚举等下界验证），8.x 跟踪最新稳定版（自选注明）。
+# spec/** 触发：矩阵 spec/tests/*.json 由 PHP 矩阵 runner 直接消费（MatrixRunnerTest
+# 读取仓库根 spec/tests/），矩阵变更须同步验证 PHP 端一致性。
+
+on:
+  push:
+    paths:
+      - "php/**"
+      - "spec/**"
+      - ".github/workflows/php.yml"
+  pull_request:
+    paths:
+      - "php/**"
+      - "spec/**"
+      - ".github/workflows/php.yml"
+
+defaults:
+  run:
+    working-directory: php
+
+jobs:
+  lint-and-test:
+    name: cs-fixer + phpunit (${{ matrix.os }}, php${{ matrix.php-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        php-version: ["8.2", "8.x"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+
+      - name: Install dependencies (composer)
+        run: composer install --no-interaction --no-progress
+
+      - name: Format check (php-cs-fixer --dry-run，差异即 fail)
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+      - name: Test (PHPUnit)
+        run: vendor/bin/phpunit
