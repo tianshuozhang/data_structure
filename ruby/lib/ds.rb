@@ -13,6 +13,9 @@ require "ds/glist"
 require "ds/binarytree"
 require "ds/bst"
 require "ds/heap"
+require "ds/avl"
+require "ds/rbtree"
+require "ds/huffman"
 require "ds/matrix_runner"
 
 # dslib —— 教科书级数据结构库（Ruby 实现）。
@@ -39,5 +42,8 @@ require "ds/matrix_runner"
 #
 # M3 首批三结构（WP-T4a spec 就绪后实现，契约 @ spec_version 1）：
 #   Ds::BinaryTree / Ds::BST / Ds::Heap
+#
+# M3 次批三结构（LANE-RB-M3b，契约 @ spec_version 1）：
+#   Ds::Avl / Ds::RbTree / Ds::Huffman
 module Ds
 end

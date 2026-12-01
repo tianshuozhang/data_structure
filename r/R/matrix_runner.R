@@ -29,6 +29,10 @@
 # queue / deque。
 # M2 三结构接入（WP-M2-R）：string / sparsematrix / glist（注册键按矩阵 adt
 # 名；string 的 R 类名是 Str——跨语言统一口径见 string_class.R 文件头注记）。
+# M3 树族三结构接入（WP-M3-R）：binarytree / bst / heap + 树遍历保留断言词
+# assert_preorder / assert_inorder / assert_postorder（FORMAT.md §3；遍历
+# 算法在本 runner 的 tree_dfs_* 统一实现，实现类公开面不出现遍历方法名，
+# 00-naming §1.6；观测走 R6 白盒通道，见 M3 工厂区头注）。
 #
 # 本文件只追加（演进规则 §10），不触碰六实现文件；本机无 R——语法按 DOD #5
 # 人工自查（重点：R6 实例方法 $ 分派、stop() 消息、substr 循环推进边界）。
@@ -1049,6 +1053,452 @@ make_glist_session <- function() {
   )
 }
 
+# ---- M3 树族三结构会话工厂（WP-M3-R，插入 glist 工厂之后 / 注册表之前）----
+#
+# 树遍历保留断言词（FORMAT.md §3：assert_preorder / assert_inorder /
+# assert_postorder 由**各 runner 统一实现**，不进入实现公开 API——
+# 00-naming §1.6）。R 端的两个通道问题与解法：
+#   1. 遍历算法放 runner（本区两个 tree_dfs_* 函数，全部树结构共享），
+#      实现类不写任何遍历方法（契约 §5：遍历观测不走公开 API）；
+#   2. 观测入口：树形态在实现实例的 private 载体里（binarytree/heap 的
+#      items_ / bst 的 root_），R6 的 private 仅类内可见——白盒观测走
+#      R6 官方记载的 `obj$.__enclos_env__$private` 通道（R6 FAQ
+#      "Accessing private members"；testthat 白盒测试的常规做法），
+#      会话工厂闭包经此取**只读快照**后交 tree_dfs_* 递归，不改任何
+#      内部状态（FORMAT.md §3：断言 op 只读观测）。
+
+# 完全二叉树数组载体的深度优先遍历（binarytree / heap 共用）：
+# items 为层序（数组顺序）快照，i 为 0-based 位序（孩子 2i+1/2i+2——
+# 教材 1-based 的 0-based 换算，各契约 §1；R 的 [[i+1]] 承载换算收口在此）。
+# order = "preorder"（根左右）/ "inorder"（左根右）/ "postorder"（左右根）。
+tree_dfs_array <- function(items, i, order) {
+  n <- length(items)
+  if (i >= n) {
+    return(list())  # 越界即空子树（完全树无洞，位序即存在性）
+  }
+  left <- tree_dfs_array(items, 2L * i + 1L, order)
+  right <- tree_dfs_array(items, 2L * i + 2L, order)
+  root <- list(items[[i + 1L]])
+  if (identical(order, "preorder")) {
+    return(c(root, left, right))
+  }
+  if (identical(order, "inorder")) {
+    return(c(left, root, right))
+  }
+  c(left, right, root)  # postorder
+}
+
+# 二叉链表结点载体的深度优先遍历（bst 用）：node 为实现内部的环境结点
+#（key / left / right，NULL = 空子树），order 语义同上。
+tree_dfs_node <- function(node, order) {
+  if (is.null(node)) {
+    return(list())
+  }
+  left <- tree_dfs_node(node$left, order)
+  right <- tree_dfs_node(node$right, order)
+  root <- list(node$key)
+  if (identical(order, "preorder")) {
+    return(c(root, left, right))
+  }
+  if (identical(order, "inorder")) {
+    return(c(left, root, right))
+  }
+  c(left, right, root)  # postorder
+}
+
+# binarytree 会话工厂（契约 binarytree.md §4 六方法 / §5 规范顺序 = 层序，
+# 即数组顺序本身）。insert = 层序补位、erase = 层序首命中 + 末结点填补，
+# 全部由实现内部载体语义承载；快照 = items_ 正序（只读）。
+make_binarytree_session <- function() {
+  s <- BinaryTree$new()
+  raw_items <- function() s$.__enclos_env__$private$items_
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(raw_items()),
+    traverse = function(order) wrap(tree_dfs_array(raw_items(), 0L, order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("binarytree: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# bst 会话工厂（契约 bst.md §4 九方法 / §5 规范顺序 = 中序，即有序键序列
+# ——assert_items 与 assert_inorder 在本结构下语义一致）。
+# 快照/遍历 = root_ 结点递归（tree_dfs_node，白盒只读通道见本区头注）。
+make_bst_session <- function() {
+  s <- BST$new()
+  raw_dfs <- function(order) {
+    tree_dfs_node(s$.__enclos_env__$private$root_, order)
+  }
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(raw_dfs("inorder")),
+    traverse = function(order) wrap(raw_dfs(order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "min")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$min()))
+      }
+      if (identical(method, "max")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$max()))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("bst: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# heap 会话工厂（契约 heap.md §4 七方法 / §5 规范顺序 = 层序 = 数组顺序，
+# 快照即内部数组本身）。min = 堆顶只读观测（erase(堆顶值) 即删堆顶场景）。
+make_heap_session <- function() {
+  s <- Heap$new()
+  raw_items <- function() s$.__enclos_env__$private$items_
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(raw_items()),
+    traverse = function(order) wrap(tree_dfs_array(raw_items(), 0L, order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "min")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$min()))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("heap: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# ---- M3 次批三结构会话工厂（WP-LANE-R-M3b）----
+# avl / rbtree / huffman 三结构会话工厂。三结构均为二叉链表结点载体
+#（avl/rbtree 的 root_ 含 key/left/right[/color/parent/height]；
+# huffman 的 forest_[[1]] 含 key/left/right/is_leaf/seq），遍历观测走
+# tree_dfs_node（结点环境递归，bst 工厂已用——字段名 key/left/right 一致，
+# duck-typed 适用）。huffman 的规范顺序为层序（契约 §5），本结构非完全
+# 二叉树、层序须 BFS——本 runner 的 tree_dfs_node 不适用层序；huffman
+# 会话的 items() 走独立的 BFS 实现（tree_bfs_node，本区新增）。
+
+# 二叉链表结点的广度优先遍历（huffman 层序快照用）：node 为实现内部的
+# 环境结点（key/left/right，NULL = 空子树）。R 的 BFS：队列用 list 尾进
+# 头出（R 无 deque，朴素 list 即可——huffman 规模小，O(n) 出队可接受）。
+tree_bfs_node <- function(root) {
+  if (is.null(root)) {
+    return(list())
+  }
+  out <- list()
+  queue <- list(root)
+  while (length(queue) > 0L) {
+    node <- queue[[1L]]
+    queue <- queue[-1L]
+    out <- c(out, list(node$key))
+    if (!is.null(node$left)) {
+      queue <- c(queue, list(node$left))
+    }
+    if (!is.null(node$right)) {
+      queue <- c(queue, list(node$right))
+    }
+  }
+  out
+}
+
+# avl 会话工厂（契约 avl.md §4 九方法 / §5 规范顺序 = 中序，即有序键序列
+# ——assert_items 与 assert_inorder 在本结构下语义一致）。
+# 快照/遍历 = root_ 结点递归（tree_dfs_node，白盒只读通道同 bst）。
+make_avl_session <- function() {
+  s <- Avl$new()
+  raw_dfs <- function(order) {
+    tree_dfs_node(s$.__enclos_env__$private$root_, order)
+  }
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(raw_dfs("inorder")),
+    traverse = function(order) wrap(raw_dfs(order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "min")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$min()))
+      }
+      if (identical(method, "max")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$max()))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("avl: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# rbtree 会话工厂（契约 rbtree.md §4 九方法 / §5 规范顺序 = 中序）。
+# 快照/遍历 = root_ 结点递归（tree_dfs_node，字段名 key/left/right 与
+# bst 一致，duck-typed 适用）。
+make_rbtree_session <- function() {
+  s <- RbTree$new()
+  raw_dfs <- function(order) {
+    tree_dfs_node(s$.__enclos_env__$private$root_, order)
+  }
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(raw_dfs("inorder")),
+    traverse = function(order) wrap(raw_dfs(order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "min")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$min()))
+      }
+      if (identical(method, "max")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$max()))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("rbtree: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# huffman 会话工厂（契约 huffman.md §4 五方法（最小集）/ §5 规范顺序 =
+# 层序，BFS——非完全二叉树，非 tree_dfs_array 口径）。快照/遍历：
+#   items() = tree_bfs_node（层序，本区新增）；
+#   traverse(order) = tree_dfs_node（先/中/后序，断言词用——字段名
+#   key/left/right 一致，duck-typed 适用）。
+# huffman 无 error case（无抛错方法，§4），工厂的 call 不捕获异常。
+make_huffman_session <- function() {
+  s <- Huffman$new()
+  raw_root <- function() {
+    forest <- s$.__enclos_env__$private$forest_
+    if (length(forest) == 0L) {
+      return(NULL)
+    }
+    forest[[1L]]
+  }
+  wrap <- function(raw) {
+    out <- vector("list", length = length(raw))
+    for (i in seq_along(raw)) {
+      out[[i]] <- json_scalar_from_r(raw[[i]])
+    }
+    out
+  }
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() wrap(tree_bfs_node(raw_root())),
+    traverse = function(order) wrap(tree_dfs_node(raw_root(), order)),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("huffman: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 注册表加一行，runner 主体零
 # 改动）。list 的名字向量即 R 的 map 惯例（按名索引取工厂，缺名返回 NULL）。
 matrix_registry <- function() {
@@ -1061,7 +1511,13 @@ matrix_registry <- function() {
     deque = make_deque_session,
     string = make_string_session,
     sparsematrix = make_sparsematrix_session,
-    glist = make_glist_session
+    glist = make_glist_session,
+    binarytree = make_binarytree_session,
+    bst = make_bst_session,
+    heap = make_heap_session,
+    avl = make_avl_session,
+    rbtree = make_rbtree_session,
+    huffman = make_huffman_session
   )
 }
 
@@ -1178,6 +1634,27 @@ matrix_run_op <- function(session, op, record) {
     actual <- json_value_arr(session$items())
     if (!json_equal(actual, op$args[[1]])) {
       record("assert_items: expected ", json_to_text(op$args[[1]]),
+             ", actual ", json_to_text(actual))
+    }
+    return(json_value_null())
+  }
+  # 树遍历保留断言词（FORMAT.md §3，M3 树族起用；实现公开面不出现遍历
+  # 方法名——00-naming §1.6；session$traverse(order) 为各树会话的遍历
+  # 观测入口，未提供 traverse 的结构（线性结构）用此断言词即矩阵缺陷）。
+  if (identical(op$method, "assert_preorder") ||
+      identical(op$method, "assert_inorder") ||
+      identical(op$method, "assert_postorder")) {
+    if (length(op$args) != 1L || !identical(op$args[[1]]$kind, "arr")) {
+      matrix_runner_fail(op$method, " expects exactly one array argument")
+    }
+    if (is.null(session$traverse)) {
+      matrix_runner_fail(op$method, ": adt '", op$method,
+                         "' target session has no traversal observation")
+    }
+    order <- substr(op$method, nchar("assert_") + 1L, nchar(op$method))
+    actual <- json_value_arr(session$traverse(order))
+    if (!json_equal(actual, op$args[[1]])) {
+      record(op$method, ": expected ", json_to_text(op$args[[1]]),
              ", actual ", json_to_text(actual))
     }
     return(json_value_null())
@@ -1315,7 +1792,10 @@ matrix_run_case <- function(case_obj, factory, case_index) {
 #'
 #'   注册表：stack / seqlist / linklist / doublylinklist / queue / deque
 #'   （六结构全量，WP-R2）+ string / sparsematrix / glist（M2 三结构，
-#'   WP-M2-R）。
+#'   WP-M2-R）+ binarytree / bst / heap（M3 树族首批三结构，WP-M3-R；树
+#'   遍历断言词 assert_preorder / assert_inorder / assert_postorder 一并
+#'   由本 runner 统一实现）+ avl / rbtree / huffman（M3 次批三结构，
+#'   WP-LANE-R-M3b；huffman 层序快照由本 runner 的 tree_bfs_node 实现）。
 #'
 #' @param adt 矩阵名（= 文件名 `spec/tests/<adt>.json` 的主名，如
 #'   `"stack"`；必须已在 runner 注册表内）。

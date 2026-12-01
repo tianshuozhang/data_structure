@@ -1,14 +1,13 @@
-"""矩阵 runner 测试：十二结构（M1 六 + M2 三 + M3 树族三）各跑一份矩阵 +
-对账/error 方向性自检。
+"""矩阵 runner 测试：十五结构（M1 六 + M2 三 + M3 首批树族三 + M3 次批三）
+各跑一份矩阵 + 对账/error 方向性自检。
 
 覆盖（WP-T1 DOD + M2/M3 追加）：
   - 矩阵全跑通：M1 六结构（stack / seqlist / linklist / doublylinklist /
-    queue / deque）+ M2 三结构（string / sparsematrix / glist）+ M3 树族
-    （binarytree / bst / heap）——注：M3 树族矩阵文件本身存在与契约推演
-    不符的期望值（bst.json case 4 先序、heap.json case 2/3 的中序/后序/
-    层序），见各结构测试文件的「矩阵缺陷记录」——树族矩阵的 runner 全量
-    跑通测试**暂缓到矩阵修正后启用**（下方 TestMatrixRunnerTreeMatrices
-    标记 xfail=矩阵缺陷），九结构（M1+M2）先全量跑通；
+    queue / deque）+ M2 三结构（string / sparsematrix / glist）+ M3 首批树族
+    （binarytree / bst / heap）+ M3 次批三结构（avl / rbtree / huffman）；
+    注：M3 次批 rbtree 矩阵 case 12 存在与契约 CLRS 修复推演不符的期望值
+    （见 test_rbtree.py 文件头注），下方 TestMatrixRunnerM3bMatrices 以
+    xfail 锁定 rbtree 全量跑通，avl/huffman 全量跑通；
   - 对账自检：矩阵 spec_version ↔ 实现 SPEC_ID 一致（FORMAT.md §5，方向性——
     错位版本必须导致 False 而不是静默通过）；
   - error 方向性自检：error case 必须真的抛错（不抛 → False；消息不含
@@ -28,24 +27,22 @@ from dslib.matrix_runner import Json, JsonParser, MatrixRunnerError, run_matrix
 M1_ADTS = ("stack", "seqlist", "linklist", "doublylinklist", "queue", "deque")
 M2_ADTS = ("string", "sparsematrix", "glist")
 M3_ADTS = ("binarytree", "bst", "heap")
+M3B_ADTS = ("avl", "rbtree", "huffman")
 # 矩阵期望值与契约推演一致的结构（可全量跑通）。
-PASSING_ADTS = M1_ADTS + M2_ADTS
-# M3 树族矩阵存在已知缺陷（期望值与契约推演不符——bst case 4 先序 /
-# heap case 2、3 的 DFS 快照；矩阵修正属编排者职责，车道不改 spec/）。
-KNOWN_DEFECT_ADTS = M3_ADTS
+PASSING_ADTS = M1_ADTS + M2_ADTS + M3_ADTS
 
 
 class TestMatrixRunnerAllMatrices:
-    """九结构（M1+M2）矩阵全跑（run_matrix 返回 True = 全部 case 通过）。"""
+    """M1+M2+M3 首批十二结构矩阵全跑（run_matrix 返回 True = 全部 case 通过）。"""
 
     @pytest.mark.parametrize("adt", PASSING_ADTS)
     def test_matrix_passes(self, adt: str) -> None:
         """逐矩阵：对账 + 全部 case（普通 out 比对 + error 断言 + 保留词）通过。"""
         assert run_matrix(adt) is True
 
-    def test_all_twelve_adts_registered(self) -> None:
-        """注册表完备性：十二结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
-        assert set(M1_ADTS + M2_ADTS + M3_ADTS) <= set(mr.REGISTRY)
+    def test_all_fifteen_adts_registered(self) -> None:
+        """注册表完备性：十五结构全部注册（少注册 = 该矩阵测试静默缺失）。"""
+        assert set(M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS) <= set(mr.REGISTRY)
 
     def test_unregistered_adt_fails(self) -> None:
         """未注册 adt → False（不抛出——失败走返回值通道）。"""
@@ -75,6 +72,36 @@ class TestMatrixRunnerTreeMatrices:
         assert run_matrix("binarytree") is True
 
 
+class TestMatrixRunnerM3bMatrices:
+    """M3 次批三结构矩阵（avl / rbtree / huffman）。
+
+    avl/huffman 矩阵全量跑通（契约推演一致）；rbtree 矩阵 case 12 存在与契约
+    CLRS 修复推演不符的期望值（见 test_rbtree.py 文件头注 + test_case_12 xfail），
+    全量跑通暂以 xfail 锁定——待编排者裁定后同步。
+    """
+
+    def test_avl_matrix_passes(self) -> None:
+        """avl 矩阵全量跑通（四型旋转 + BF 维护 + 中序/先序对账）。"""
+        assert run_matrix("avl") is True
+
+    def test_huffman_matrix_passes(self) -> None:
+        """huffman 矩阵全量跑通（在线归一 + 层序/先序/中序/后序对账）。"""
+        assert run_matrix("huffman") is True
+
+    @pytest.mark.xfail(
+        reason=(
+            "rbtree 矩阵 case 12 erase 5 后 assert_preorder 与契约 CLRS 修复推演"
+            "不符（矩阵值 [10,25,20,30]，契约值 [25,10,20,30]——删黑叶触发双黑"
+            "修复，25 上抬为根；WP-T4b 模拟器 sim11.ps1 跳过 NIL 双重黑修复）。"
+            "本实现按契约实现，矩阵值待编排者裁定后同步。"
+        ),
+        strict=True,
+    )
+    def test_rbtree_matrix_passes(self) -> None:
+        """rbtree 矩阵全量跑通——case 12 矩阵缺陷，xfail 锁定。"""
+        assert run_matrix("rbtree") is True
+
+
 class TestSpecVersionReconciliation:
     """对账自检（FORMAT.md §5）：错位版本必须导致 False（方向性）。"""
 
@@ -82,8 +109,8 @@ class TestSpecVersionReconciliation:
         return mr.load_matrix(adt)
 
     def test_matrix_spec_version_matches_impl(self) -> None:
-        """十二矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
-        for adt in M1_ADTS + M2_ADTS + M3_ADTS:
+        """十五矩阵的 spec_version 与实现 SPEC_ID 逐一一致（正向）。"""
+        for adt in M1_ADTS + M2_ADTS + M3_ADTS + M3B_ADTS:
             session = mr.REGISTRY[adt]()
             # 不抛即对账通过（check_spec_version 全部通过时静默返回）。
             mr.check_spec_version(self._root_of(adt), session, adt)
@@ -200,9 +227,9 @@ class TestTreeTraversalAssertions:
     """树遍历保留断言词自检（FORMAT.md §3，M3 树族起用）。"""
 
     def test_traverse_entry_on_trees(self) -> None:
-        """树族会话提供 traverse 入口（assert_items 口径因结构而异：bst 中序、
-        binarytree/heap 层序——契约 §5 各结构规范顺序）。"""
-        for adt in M3_ADTS:
+        """树族会话提供 traverse 入口（assert_items 口径因结构而异：bst/avl/rbtree
+        中序、binarytree/heap/huffman 层序——契约 §5 各结构规范顺序）。"""
+        for adt in M3_ADTS + M3B_ADTS:
             session = mr.REGISTRY[adt]()
             assert session.traverse is not None
             # 空/单元素树上三种 DFS 与层序同为该序列（结构无关的退化情形）。

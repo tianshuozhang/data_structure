@@ -33,9 +33,10 @@ r/R/matrix_runner.R，只参照行为语义，不搬 C++/R 结构）。
     参数个数不符）同样走失败通道。run_matrix 汇总全部失败返回 False，全部通过返回
     True（失败明细逐行打印到 stderr，供 CI 定位）。
 
-注册表十二结构全量接入：M1 六结构 stack / seqlist / linklist / doublylinklist /
-queue / deque（WP-T1）+ M2 三结构 string / sparsematrix / glist + M3 树族三结构
-binarytree / bst / heap（按同一三步接入：工厂 + 注册行 + 测试函数）。
+注册表十五结构全量接入：M1 六结构 stack / seqlist / linklist / doublylinklist /
+queue / deque（WP-T1）+ M2 三结构 string / sparsematrix / glist + M3 首批树族
+三结构 binarytree / bst / heap + M3 次批三结构 avl / rbtree / huffman
+（按同一三步接入：工厂 + 注册行 + 测试函数）。
 
 本机无 Python 环境——按 WP-T1 DOD #5 语法人工自查（重点：类型注解、异常处理、
 Json 相等的 kind 门）。本文件只追加（演进规则 §10），不触碰六实现模块。
@@ -48,6 +49,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal, NoReturn, TypeAlias
 
+from dslib.avl import Avl
+from dslib.avl import _Node as _AvlNode
 from dslib.binarytree import BinaryTree
 from dslib.bst import BST
 from dslib.bst import _Node as _BSTNode
@@ -55,8 +58,12 @@ from dslib.deque import Deque
 from dslib.doublylinklist import DoublyLinkList
 from dslib.glist import GList
 from dslib.heap import Heap
+from dslib.huffman import Huffman
+from dslib.huffman import _Node as _HuffNode
 from dslib.linklist import LinkList
 from dslib.queue import Queue
+from dslib.rbtree import RbTree
+from dslib.rbtree import _Node as _RbNode
 from dslib.seqlist import SeqList
 from dslib.sparsematrix import SparseMatrix
 from dslib.stack import Stack
@@ -1144,8 +1151,240 @@ def make_heap_session() -> AdtSession:
     )
 
 
+# ============================================================================
+# M3 次批三结构会话工厂（avl / rbtree / huffman，行为对齐 R 版同名工厂）
+#
+# avl/rbtree 与 bst 同构（九方法、二叉链表 _Node 载体、规范顺序 = 中序）——
+# 会话工厂结构复用 bst 的 _tree_dfs_node 遍历推演（_Node.key/left/right 同构）。
+# huffman 为五方法最小集 + 层序规范顺序（与 binarytree/heap 同口径的数组载体
+# DFS 不适用——huffman 用二叉链表 _Node 载体，层序走 BFS 队列推演）。
+# ============================================================================
+
+
+def _tree_dfs_avl(node: _AvlNode | None, order: str, out: list[int]) -> None:
+    """AVL 二叉链表结点载体的深度优先遍历（与 _tree_dfs_node 同构——_Node
+    的 key/left/right 字段同构，独立函数仅为类型注解精确）。
+    """
+    if node is None:
+        return
+    if order == "preorder":
+        out.append(node.key)
+    _tree_dfs_avl(node.left, order, out)
+    if order == "inorder":
+        out.append(node.key)
+    _tree_dfs_avl(node.right, order, out)
+    if order == "postorder":
+        out.append(node.key)
+
+
+def make_avl_session() -> AdtSession:
+    """avl 会话工厂（契约 avl.md §4 九方法 / §5 规范顺序 = 中序，与 bst 同构）。
+
+    快照/遍历 = _root 结点递归（_tree_dfs_avl，对实现私有载体的只读观测）。
+    """
+    t: Avl = Avl()
+
+    def dfs(order: str) -> list[Json]:
+        out: list[int] = []
+        _tree_dfs_avl(t._root, order, out)
+        return [Json.integer(x) for x in out]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            t.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(t.find(args[0].int_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].int_v))
+        if method == "min":
+            require_args(method, args, 0)
+            return Json.integer(t.min())
+        if method == "max":
+            require_args(method, args, 0)
+            return Json.integer(t.max())
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"avl: method '{method}' is not in the matrix word list")
+
+    return AdtSession(
+        spec_id=Avl.SPEC_ID,
+        size=t.size,
+        items=lambda: dfs("inorder"),
+        call=call,
+        traverse=lambda order: dfs(order),
+    )
+
+
+def _tree_dfs_rbtree(node: _RbNode | None, order: str, out: list[int]) -> None:
+    """红黑树二叉链表结点载体的深度优先遍历（与 _tree_dfs_node 同构——_Node
+    的 key/left/right 字段同构，颜色域不参与遍历值；独立函数仅为类型注解精确）。
+    """
+    if node is None:
+        return
+    if order == "preorder":
+        out.append(node.key)
+    _tree_dfs_rbtree(node.left, order, out)
+    if order == "inorder":
+        out.append(node.key)
+    _tree_dfs_rbtree(node.right, order, out)
+    if order == "postorder":
+        out.append(node.key)
+
+
+def make_rbtree_session() -> AdtSession:
+    """rbtree 会话工厂（契约 rbtree.md §4 九方法 / §5 规范顺序 = 中序，与 bst 同构）。
+
+    快照/遍历 = _root 结点递归（_tree_dfs_rbtree，对实现私有载体的只读观测）。
+    """
+    t: RbTree = RbTree()
+
+    def dfs(order: str) -> list[Json]:
+        out: list[int] = []
+        _tree_dfs_rbtree(t._root, order, out)
+        return [Json.integer(x) for x in out]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "erase":
+            require_args(method, args, 1)
+            t.erase(args[0].int_v)
+            return Json.null_value()
+        if method == "find":
+            require_args(method, args, 1)
+            return Json.integer(t.find(args[0].int_v))
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].int_v))
+        if method == "min":
+            require_args(method, args, 0)
+            return Json.integer(t.min())
+        if method == "max":
+            require_args(method, args, 0)
+            return Json.integer(t.max())
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"rbtree: method '{method}' is not in the matrix word list")
+
+    return AdtSession(
+        spec_id=RbTree.SPEC_ID,
+        size=t.size,
+        items=lambda: dfs("inorder"),
+        call=call,
+        traverse=lambda order: dfs(order),
+    )
+
+
+def _tree_bfs_huffman(root: _HuffNode | None) -> list[int]:
+    """哈夫曼树二叉链表结点载体的广度优先（层序）遍历——契约 §5 规范顺序。
+
+    与 binarytree/heap 的 _tree_dfs_array（数组载体 DFS）不同：huffman 用二叉
+    链表载体，层序走 BFS 队列推演（队列 = list + pop(0)，规模小无性能问题）。
+    """
+    if root is None:
+        return []
+    queue: list[_HuffNode] = [root]
+    out: list[int] = []
+    while queue:
+        node = queue.pop(0)
+        out.append(node.key)
+        if node.left is not None:
+            queue.append(node.left)
+        if node.right is not None:
+            queue.append(node.right)
+    return out
+
+
+def _tree_dfs_huffman(node: _HuffNode | None, order: str, out: list[int]) -> None:
+    """哈夫曼树二叉链表结点载体的深度优先遍历（先/中/后序，与 _tree_dfs_node
+    同构——_Node 的 key/left/right 字段同构；用于 assert_preorder 等保留断言词）。
+    """
+    if node is None:
+        return
+    if order == "preorder":
+        out.append(node.key)
+    _tree_dfs_huffman(node.left, order, out)
+    if order == "inorder":
+        out.append(node.key)
+    _tree_dfs_huffman(node.right, order, out)
+    if order == "postorder":
+        out.append(node.key)
+
+
+def make_huffman_session() -> AdtSession:
+    """huffman 会话工厂（契约 huffman.md §4 五方法 / §5 规范顺序 = 层序）。
+
+    快照（assert_items）= _root BFS 层序（_tree_bfs_huffman）；遍历（assert_preorder
+    等）= _root DFS（_tree_dfs_huffman）。对实现私有载体的只读观测。
+    """
+    t: Huffman = Huffman()
+
+    def items() -> list[Json]:
+        return [Json.integer(x) for x in _tree_bfs_huffman(t._root)]
+
+    def traverse(order: str) -> list[Json]:
+        out: list[int] = []
+        _tree_dfs_huffman(t._root, order, out)
+        return [Json.integer(x) for x in out]
+
+    def call(method: str, args: list[Json]) -> Json:
+        if method == "insert":
+            require_args(method, args, 1)
+            t.insert(args[0].int_v)
+            return Json.null_value()
+        if method == "contains":
+            require_args(method, args, 1)
+            return Json.boolean(t.contains(args[0].int_v))
+        if method == "size":
+            require_args(method, args, 0)
+            return Json.integer(t.size())
+        if method == "empty":
+            require_args(method, args, 0)
+            return Json.boolean(t.empty())
+        if method == "clear":
+            require_args(method, args, 0)
+            t.clear()
+            return Json.null_value()
+        raise MatrixRunnerError(f"huffman: method '{method}' is not in the matrix word list")
+
+    return AdtSession(
+        spec_id=Huffman.SPEC_ID,
+        size=t.size,
+        items=items,
+        call=call,
+        traverse=traverse,
+    )
+
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
-# M1 六结构（WP-T1）+ M2 三结构 + M3 树族三结构——十二结构全注册。
+# M1 六结构（WP-T1）+ M2 三结构 + M3 首批树族三结构 + M3 次批三结构——
+# 十五结构全注册。
 REGISTRY: Final[dict[str, SessionFactory]] = {
     "stack": make_stack_session,
     "seqlist": make_seqlist_session,
@@ -1159,6 +1398,9 @@ REGISTRY: Final[dict[str, SessionFactory]] = {
     "binarytree": make_binarytree_session,
     "bst": make_bst_session,
     "heap": make_heap_session,
+    "avl": make_avl_session,
+    "rbtree": make_rbtree_session,
+    "huffman": make_huffman_session,
 }
 
 

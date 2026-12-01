@@ -9,6 +9,12 @@
 # import directive is required here (DESCRIPTION is not touched by WP-R1a).
 # R6 classes are not formal S4 classes, so exportClass does not apply; the
 # class generator objects are ordinary R objects exported via export().
+export(BinaryTree)
+export(BST)
+export(Heap)
+export(Avl)
+export(RbTree)
+export(Huffman)
 export(GList)
 export(LinkList)
 export(SeqList)

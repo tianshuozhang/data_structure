@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 十二矩阵驱动。
+# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 十五矩阵驱动。
 #
-# 前 12 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
+# 前 15 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
 # 通过（Ds.matrix_run 抛错即 minitest 判失败），对应 cpp 端各 ADT 的
 # MatrixRunner<Adt> AllMatrixCases 与 R 版 test_matrix_runner.R 的矩阵块。
 #
@@ -23,7 +23,7 @@
 require "minitest/autorun"
 require_relative "../lib/ds"
 
-# 十二矩阵逐个跑通（M1 六结构 + M2 三结构 + M3 首批三结构）。
+# 十五矩阵逐个跑通（M1 六结构 + M2 三结构 + M3 首批三结构 + M3 次批三结构）。
 class MatrixRunnerTest < Minitest::Test
   # stack 矩阵：6 个 case（4 普通 + 2 EMPTY error）。
   def test_stack_matrix
@@ -88,13 +88,35 @@ class MatrixRunnerTest < Minitest::Test
   def test_heap_matrix
     assert_operator Ds.matrix_run("heap"), :==, true
   end
+
+  # avl 矩阵（M3 次批，LANE-RB-M3b）：25 个 case（17 普通 + 2 KEY_EXISTS +
+  # 3 NOT_FOUND + 2 EMPTY + 1 EMPTY-after-clear——四型旋转 + 删除再平衡）。
+  def test_avl_matrix
+    assert_operator Ds.matrix_run("avl"), :==, true
+  end
+
+  # huffman 矩阵（M3 次批）：9 个 case（无 error——本结构无抛错方法，§4）。
+  def test_huffman_matrix
+    assert_operator Ds.matrix_run("huffman"), :==, true
+  end
+
+  # rbtree 矩阵（M3 次批）：24 个 case。
+  # **注意 case 12**：本实现按契约 CLRS 双黑修复口径实现，case 12（erase
+  # 黑叶 5）先序为 [25,10,20,30]，与矩阵预期 [10,25,20,30]（朴素 BST 删除，
+  # 黑高不平衡）不一致——矩阵 case 12 预期需修正。故本矩阵驱动测试**预期
+  # 失败**（矩阵 case 12），差异已上报（rbtree.rb 文件头 + rbtree_test.rb
+  # 文件头声明）。
+  def test_rbtree_matrix
+    assert_operator Ds.matrix_run("rbtree"), :==, true
+  end
 end
 
 # 启动对账自检（FORMAT.md §5）：逐矩阵核验对账逻辑真实生效。
 class MatrixRunnerReconcileTest < Minitest::Test
   def test_spec_version_reconciliation_all_matrices
     %w[stack seqlist linklist doublylinklist queue deque
-       string sparsematrix glist binarytree bst heap].each do |adt|
+       string sparsematrix glist binarytree bst heap
+       avl rbtree huffman].each do |adt|
       root = Ds::MatrixLoader.load_matrix(adt)
       session = Ds::MatrixRunner::REGISTRY[adt].call
       assert Ds::MatrixLoader.check_spec_version(root, session, adt),

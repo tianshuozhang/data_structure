@@ -71,6 +71,28 @@ test_that("heap 矩阵：全部 case 跑通（对账 + 15 case，含 sift-up 层
   expect_error(matrix_run("heap"), NA)
 })
 
+# ---- M3 次批三矩阵（WP-LANE-R-M3b）----
+# avl 矩阵：全部 case 跑通（对账 + 26 case，含四型旋转 + 删除再平衡）。
+test_that("avl 矩阵：全部 case 跑通（对账 + 26 case，含四型旋转 + 删除再平衡）", {
+  expect_error(matrix_run("avl"), NA)
+})
+
+# rbtree 矩阵：case 11（erase 5 双黑修复）CLRS 标准给出先序 [25,10,20,30]，
+# 矩阵预期 [10,25,20,30]——已知差异（矩阵值不满足红黑性质 5），待契约裁定。
+# 本实现按 CLRS 标准实现，matrix_run("rbtree") 在 case 11 报 preorder 失败
+#（对照 cpp/tests/matrix_runner.cpp MatrixRunnerRbTree.AllMatrixCases 同差异）。
+test_that("rbtree 矩阵：case 11 差异项致 matrix_run 报错（CLRS vs 矩阵预期）", {
+  expect_error(matrix_run("rbtree"),
+               regexp = "assert_preorder")
+})
+
+# huffman 矩阵：全部 case 跑通（对账 + 9 case，无 error case——本结构无
+# 抛错方法，契约 §4）。矩阵 case 4/5 的根权已按修正后契约（并列打破全序
+# 规则）更新。
+test_that("huffman 矩阵：全部 case 跑通（对账 + 9 case，无 error case）", {
+  expect_error(matrix_run("huffman"), NA)
+})
+
 # ---- 自检面（runner 行为契约的定向验证，对齐 cpp 版的 SpecVersionReconciliation）----
 
 test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5）", {
@@ -78,7 +100,8 @@ test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5
   for (adt in c("stack", "seqlist", "linklist",
                 "doublylinklist", "queue", "deque",
                 "string", "sparsematrix", "glist",
-                "binarytree", "bst", "heap")) {
+                "binarytree", "bst", "heap",
+                "avl", "rbtree", "huffman")) {
     registry <- dslib:::matrix_registry()
     session <- registry[[adt]]()
     root <- dslib:::matrix_load(adt)
@@ -140,12 +163,13 @@ test_that("NULL 与 NA 区分：矩阵 null 恒映射 R 的 NULL（类型敏感�
   expect_false(dslib:::json_equal(dslib:::json_value_null(), na_as_int))
 })
 
-test_that("注册表：十二结构全部注册（每结构一个 session 工厂）", {
+test_that("注册表：十五结构全部注册（每结构一个 session 工厂）", {
   registry <- dslib:::matrix_registry()
   expected <- c("stack", "seqlist", "linklist",
                 "doublylinklist", "queue", "deque",
                 "string", "sparsematrix", "glist",
-                "binarytree", "bst", "heap")
+                "binarytree", "bst", "heap",
+                "avl", "rbtree", "huffman")
   for (adt in expected) {
     expect_true(is.function(registry[[adt]]),
                 info = paste(adt, "session factory should be registered"))
@@ -154,8 +178,8 @@ test_that("注册表：十二结构全部注册（每结构一个 session 工厂
   s1 <- registry$stack()
   s2 <- registry$stack()
   expect_false(identical(s1, s2))
-  # M3 树族三结构：会话提供遍历观测入口（树遍历断言词的 runner 侧对应物）。
-  for (adt in c("binarytree", "bst", "heap")) {
+  # M3 树族结构：会话提供遍历观测入口（树遍历断言词的 runner 侧对应物）。
+  for (adt in c("binarytree", "bst", "heap", "avl", "rbtree", "huffman")) {
     session <- registry[[adt]]()
     expect_true(is.function(session$traverse),
                 info = paste(adt, "session should expose traverse()"))

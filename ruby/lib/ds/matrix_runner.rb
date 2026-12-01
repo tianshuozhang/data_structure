@@ -650,6 +650,94 @@ module Ds
       target.instance_variable_get(:@root)
     end
   end
+
+  # ---------------------------------------------------------------------------
+  # MatrixSessions 第四节（M3 次批树族三结构：avl / rbtree / huffman +
+  # 二叉链表层序快照辅助；reopen 分节说明见第二节注记）。avl/rbtree 同
+  # bst 为二叉链表 + 中序规范顺序；huffman 为二叉链表 + 层序规范顺序。
+  # ---------------------------------------------------------------------------
+  module MatrixSessions
+    module_function
+
+    # ---- M3 次批三结构会话工厂（WP-T4b spec 就绪后接入；avl/rbtree 九方法
+    # 同构 bst，huffman 五方法最小集）----
+
+    # avl 词表（契约 avl.md §4 九方法，与 BST_WORDS 同形）。
+    AVL_WORDS = BST_WORDS
+
+    # rbtree 词表（契约 rbtree.md §4 九方法，与 BST_WORDS 同形）。
+    RBTREE_WORDS = BST_WORDS
+
+    # huffman 词表（契约 huffman.md §4 五方法最小集，TREE_WORDS 子集——
+    # 无 erase/find/min/max）。
+    HUFFMAN_WORDS = {
+      "insert" => [1, true], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # avl 会话工厂（契约 avl.md §4 九方法 / §5 规范顺序 = 中序——与 bst
+    # 同口径）。avl 不 include Enumerable（find 避让，同 bst），中序/先序
+    # 快照走白盒只读（@root 结点链上 tree_dfs_node 递归收集，不改状态）。
+    def make_avl_session
+      target = Ds::Avl.new
+      items = -> { tree_dfs_node(linked_root(target), "inorder") }
+      traverse = ->(order) { tree_dfs_node(linked_root(target), order) }
+      call = ->(method, args) { dispatch(target, AVL_WORDS, "avl", method, args) }
+      Session.new(Ds::Avl::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # rbtree 会话工厂（契约 rbtree.md §4 九方法 / §5 规范顺序 = 中序——与
+    # bst/avl 同口径）。rbtree 不 include Enumerable（find 避让，同 bst），
+    # 中序/先序快照走白盒只读（@root 结点链上 tree_dfs_node 递归收集）。
+    def make_rbtree_session
+      target = Ds::RbTree.new
+      items = -> { tree_dfs_node(linked_root(target), "inorder") }
+      traverse = ->(order) { tree_dfs_node(linked_root(target), order) }
+      call = ->(method, args) { dispatch(target, RBTREE_WORDS, "rbtree", method, args) }
+      Session.new(Ds::RbTree::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # huffman 会话工厂（契约 huffman.md §4 五方法 / §5 规范顺序 = 层序——
+    # 与 binarytree/heap 同口径但载体为二叉链表而非数组）。层序快照走 BFS
+    #（linked_level_order，白盒只读 @root 结点链）；先序/中序/后序走
+    # tree_dfs_node（同 bst/avl/rbtree 的二叉链表深度优先遍历）。
+    def make_huffman_session
+      target = Ds::Huffman.new
+      items = -> { linked_level_order(huffman_root(target)) }
+      traverse = ->(order) { tree_dfs_node(huffman_root(target), order) }
+      call = ->(method, args) { dispatch(target, HUFFMAN_WORDS, "huffman", method, args) }
+      Session.new(Ds::Huffman::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # 二叉链表结点的层序快照（BFS，huffman.md §5 规范顺序 = 层序）：
+    # 用队列从 root 逐层从左到右收集 node.key（nil = 空子树，跳过）。
+    # 对照 binarytree/heap 的数组载体层序（= 数组顺序本身），二叉链表需
+    # 显式 BFS——白盒只读，不改任何内部状态。
+    def linked_level_order(root)
+      return [] if root.nil?
+
+      result = []
+      queue = [root]
+      until queue.empty?
+        node = queue.shift
+        result << node.key
+        queue << node.left unless node.left.nil?
+        queue << node.right unless node.right.nil?
+      end
+      result
+    end
+
+    # avl/rbtree 的根结点白盒只读取口（@root 实例变量，同 bst_root 口径）。
+    def linked_root(target)
+      target.instance_variable_get(:@root)
+    end
+
+    # huffman 的根结点白盒只读取口：归一后森林至多 1 棵，经 _root 方法取出
+    #（实现提供的白盒通道，返回 @forest[0] 或 nil）。
+    def huffman_root(target)
+      target._root
+    end
+  end
 end
 
 # ---------------------------------------------------------------------------
@@ -953,8 +1041,9 @@ module Ds
     # ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体
     # 零改动）。六结构全量接入（WP-RB-RUN）：stack / seqlist / linklist /
     # doublylinklist / queue / deque；M2 三结构接入（WP-RB-M2）：string /
-    # sparsematrix / glist；M3 首批三结构接入：binarytree / bst / heap——
-    # 十二结构全注册。
+    # sparsematrix / glist；M3 首批三结构接入：binarytree / bst / heap；
+    # M3 次批三结构接入（LANE-RB-M3b）：avl / rbtree / huffman——十五结构
+    # 全注册。
     REGISTRY = {
       "stack" => MatrixSessions.method(:make_stack_session),
       "seqlist" => MatrixSessions.method(:make_seqlist_session),
@@ -967,7 +1056,10 @@ module Ds
       "glist" => MatrixSessions.method(:make_glist_session),
       "binarytree" => MatrixSessions.method(:make_binarytree_session),
       "bst" => MatrixSessions.method(:make_bst_session),
-      "heap" => MatrixSessions.method(:make_heap_session)
+      "heap" => MatrixSessions.method(:make_heap_session),
+      "avl" => MatrixSessions.method(:make_avl_session),
+      "rbtree" => MatrixSessions.method(:make_rbtree_session),
+      "huffman" => MatrixSessions.method(:make_huffman_session)
     }.freeze
 
     class << self
