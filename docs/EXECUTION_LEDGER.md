@@ -39,7 +39,7 @@
 |---|---|---|---|
 | LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | doing（M1 runner 已验收 done：matrix_runner.py + 四组测试，kind 门断 True==1 坑；**Python M1 链路全通**；车道 agent 继续 M2） |
 | LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（M3 三结构已交付验收 pending：binarytree/bst/heap 三类+测试+runner 十二结构注册；交叉评审发现 bst/heap 矩阵缺陷 2 处，编排者已独立推演确认并修复（551af05）；车道留的「预期失败」锁待解锁） |
-| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（2026-12-01 派发） |
+| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（**M2+M3 首批 done**：六结构（Str/SparseMatrix/GList/BinaryTree/BST/Heap）+ runner 十二注册 + 树断言词 + 六测试文件验收 2026-12-01；bst 不 include Enumerable 的 find 避让落实；awk 全矩阵模拟对账；车道继续 M3 次批起） |
 | LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | doing（**M1 done**：bootstrap+六结构+runner+91 测试验收 2026-12-01；自查修 contains 松散比较坑/clone 尾哨兵悬空两真 bug、Deque 载体改 SplDoublyLinkedList；车道继续 M2） |
 
 ## blocked 记录

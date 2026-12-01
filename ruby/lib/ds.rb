@@ -7,6 +7,12 @@ require "ds/linklist"
 require "ds/doublylinklist"
 require "ds/queue"
 require "ds/deque"
+require "ds/str"
+require "ds/sparsematrix"
+require "ds/glist"
+require "ds/binarytree"
+require "ds/bst"
+require "ds/heap"
 require "ds/matrix_runner"
 
 # dslib —— 教科书级数据结构库（Ruby 实现）。
@@ -27,5 +33,11 @@ require "ds/matrix_runner"
 # M1 容器六结构（WP-RB1，契约 @ spec_version 1）：
 #   Ds::Stack / Ds::SeqList / Ds::LinkList / Ds::DoublyLinkList /
 #   Ds::Queue / Ds::Deque
+#
+# M2 三结构（WP-RB-M2，契约 @ spec_version 1）：
+#   Ds::Str（矩阵 adt 名 "string"）/ Ds::SparseMatrix / Ds::GList
+#
+# M3 首批三结构（WP-T4a spec 就绪后实现，契约 @ spec_version 1）：
+#   Ds::BinaryTree / Ds::BST / Ds::Heap
 module Ds
 end

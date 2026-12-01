@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 六矩阵驱动。
+# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 十二矩阵驱动。
 #
-# 前 6 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
+# 前 12 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
 # 通过（Ds.matrix_run 抛错即 minitest 判失败），对应 cpp 端各 ADT 的
-# MatrixRunner<Adt> AllMatrixCases 与 R 版 test_matrix_runner.R 的六矩阵块。
+# MatrixRunner<Adt> AllMatrixCases 与 R 版 test_matrix_runner.R 的矩阵块。
 #
 # 自检面（runner 行为契约的方向性验证，非「恰好全过」的重复）：
 #   - 启动对账真实生效（对账逻辑本身被测：正向 + 版本不符反向）；
@@ -12,7 +12,9 @@
 #   - error 断言的两个方向：捕获真异常（消息含 dslib.<CODE>）+ 无异常时
 #     报「no exception was thrown」+ 错码不符报 expected exception；
 #   - 方法词表：参数个数校验 + 词表外方法名报错 + void 操作 result 恒 nil；
-#   - assert_size / assert_items 失败方向可被 record 记录。
+#   - assert_size / assert_items 失败方向可被 record 记录；
+#   - 树遍历断言词（assert_preorder/assert_inorder/assert_postorder，
+#     FORMAT.md §3）：traverse 入口的方向性 + 线性会话无 traverse 即矩阵缺陷。
 #
 # 矩阵路径定位：Ds.matrix_run 内部自带「从 cwd 向上逐级试探 0..6 层」
 #（MatrixLoader.read_matrix_text）；rake test 的工作目录是 ruby/（向上 1
@@ -21,7 +23,7 @@
 require "minitest/autorun"
 require_relative "../lib/ds"
 
-# 六矩阵逐个跑通（WP-RB-RUN DOD：六结构矩阵链路全线贯通）。
+# 十二矩阵逐个跑通（M1 六结构 + M2 三结构 + M3 首批三结构）。
 class MatrixRunnerTest < Minitest::Test
   # stack 矩阵：6 个 case（4 普通 + 2 EMPTY error）。
   def test_stack_matrix
@@ -52,12 +54,47 @@ class MatrixRunnerTest < Minitest::Test
   def test_deque_matrix
     assert_operator Ds.matrix_run("deque"), :==, true
   end
+
+  # string 矩阵（M2，WP-RB-M2）：12 个 case（7 普通 + 3 BOUNDS + 2 INVALID）。
+  def test_string_matrix
+    assert_operator Ds.matrix_run("string"), :==, true
+  end
+
+  # sparsematrix 矩阵（M2）：16 个 case（7 普通 + 3 BOUNDS + 6 INVALID——
+  # 含重复坐标/零值/乱序的矩阵特有 INVALID）。
+  def test_sparsematrix_matrix
+    assert_operator Ds.matrix_run("sparsematrix"), :==, true
+  end
+
+  # glist 矩阵（M2）：12 个 case（7 普通 + 3 BOUNDS + 2 INVALID——
+  # 纯原子顶层快照）。
+  def test_glist_matrix
+    assert_operator Ds.matrix_run("glist"), :==, true
+  end
+
+  # binarytree 矩阵（M3 首批）：13 个 case（11 普通 + 2 NOT_FOUND——
+  # 四断言对账含 assert_preorder/assert_inorder/assert_postorder）。
+  def test_binarytree_matrix
+    assert_operator Ds.matrix_run("binarytree"), :==, true
+  end
+
+  # bst 矩阵（M3 首批）：18 个 case（11 普通 + 2 KEY_EXISTS + 3 NOT_FOUND +
+  # 2 EMPTY）。
+  def test_bst_matrix
+    assert_operator Ds.matrix_run("bst"), :==, true
+  end
+
+  # heap 矩阵（M3 首批）：16 个 case（13 普通 + 2 NOT_FOUND + 1 EMPTY）。
+  def test_heap_matrix
+    assert_operator Ds.matrix_run("heap"), :==, true
+  end
 end
 
 # 启动对账自检（FORMAT.md §5）：逐矩阵核验对账逻辑真实生效。
 class MatrixRunnerReconcileTest < Minitest::Test
   def test_spec_version_reconciliation_all_matrices
-    %w[stack seqlist linklist doublylinklist queue deque].each do |adt|
+    %w[stack seqlist linklist doublylinklist queue deque
+       string sparsematrix glist binarytree bst heap].each do |adt|
       root = Ds::MatrixLoader.load_matrix(adt)
       session = Ds::MatrixRunner::REGISTRY[adt].call
       assert Ds::MatrixLoader.check_spec_version(root, session, adt),
@@ -193,5 +230,41 @@ class MatrixRunnerAssertTest < Minitest::Test
     assert_nil Ds::MatrixExecutor.run_op(session, "assert_items", [[2]], record)
     assert_equal 1, messages.length
     assert_match(/assert_items: expected \[2\], actual \[1\]/, messages.first)
+  end
+end
+
+# 树遍历保留断言词自检（FORMAT.md §3，M3 树族起用）：traverse 入口的
+# 方向性 + 会话缺 traverse 的防御。
+class MatrixRunnerTreeAssertTest < Minitest::Test
+  # binarytree 的四种快照口径（契约 §5 示例原题：insert 1,2,3,4 后）。
+  def test_binarytree_traverse_orders
+    session = Ds::MatrixSessions.make_binarytree_session
+    [1, 2, 3, 4].each { |v| session.call.call("insert", [v]) }
+    assert_equal [1, 2, 3, 4], session.items.call # 层序（assert_items 口径）
+    assert_equal [1, 2, 4, 3], session.traverse.call("preorder")
+    assert_equal [4, 2, 1, 3], session.traverse.call("inorder")
+    assert_equal [4, 2, 3, 1], session.traverse.call("postorder")
+  end
+
+  # assert_preorder 失败：record 收到定位消息（断言失败不中断本 case）。
+  def test_assert_preorder_mismatch_recorded
+    session = Ds::MatrixSessions.make_heap_session
+    [5, 3, 8, 1].each { |v| session.call.call("insert", [v]) }
+    messages = []
+    record = ->(msg) { messages << msg }
+    assert_nil Ds::MatrixExecutor.run_op(session, "assert_preorder", [[9]], record)
+    assert_equal 1, messages.length
+    assert_match(/assert_preorder: expected \[9\], actual/, messages.first)
+  end
+
+  # 线性会话无 traverse：树遍历断言词即矩阵缺陷（方向性防御）。
+  def test_traversal_word_rejected_on_linear_session
+    session = Ds::MatrixSessions.make_stack_session
+    messages = []
+    record = ->(msg) { messages << msg }
+    err = assert_raises Ds::MatrixRunnerError do
+      Ds::MatrixExecutor.run_op(session, "assert_inorder", [[1]], record)
+    end
+    assert_match(/no traversal observation/, err.message)
   end
 end

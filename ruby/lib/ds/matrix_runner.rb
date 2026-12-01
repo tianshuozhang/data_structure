@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# Ds 矩阵 runner —— 读 spec/tests/*.json，对 Ds 六结构实现执行操作序列，
-# 跑通「同一契约 + 同一矩阵」的 Ruby 端跨语言一致性链路（开发文档 §4、
-# FORMAT.md）。
+# Ds 矩阵 runner —— 读 spec/tests/*.json，对 Ds 十二结构（M1 六 + M2 三 +
+# M3 首批三）实现执行操作序列，跑通「同一契约 + 同一矩阵」的 Ruby 端跨语言
+# 一致性链路（开发文档 §4、FORMAT.md）。
 #
 # 教学定位（本文件是两部分教学素材，WP-RB-RUN 交付物；行为对齐
 # cpp/tests/matrix_runner.cpp 与 r/R/matrix_runner.R——只对齐行为语义，
@@ -14,12 +14,16 @@
 #      教材的标准分层（字符流 → token → 递归下降文法）。
 #   2. ADT 注册表 + case 执行器（MatrixSessions / MatrixLoader /
 #      MatrixExecutor / MatrixRunner）：数据驱动测试——新 ADT 接入 = 在
-#      注册表加一行工厂，runner 主体零改动（开发文档 §10 演进规则）。
+#      注册表加一行工厂 + 一个会话工厂，runner 主体零改动（开发文档 §10
+#      演进规则）。
 #
 # 行为契约（FORMAT.md，逐条对齐 C++/R 版）：
 #   - 启动对账：矩阵文件头 spec_version 必须与实现 SPEC_ID
 #     （"dslib.<adt>@<version>" 的 @ 后数字）一致，不一致即失败（§5）；
 #   - 逐 op 分派：方法名 + 参数个数校验（词表封闭，个数不符即矩阵缺陷）；
+#     M2 结构的参数载体转换（sparsematrix 的 [r,c,v] ↔ Triple）由各会话
+#     工厂承担（结构非法属矩阵缺陷 → MatrixRunnerError；语义非法属 ADT
+#     错误 → error case 断言对象）；
 #   - out 逐位精确比对：类型敏感（Ruby 原生 == 恰好给出白名单类型的类型
 #     敏感语义：1 == true 为 false、nil == 1 为 false、[1,2] == [1,true]
 #     为 false；浮点已在词法层拒绝，不存在 1 == 1.0 的坑）；
@@ -27,10 +31,16 @@
 #     out 比对（§4——以此区分「真的抛了错」与「返回值碰巧等于预期」）；
 #   - assert_size / assert_items 保留词：runner 层实现，不进入实现公开 API
 #     （00-naming §1.6），断言 op 的 result 恒记 null（§3）。快照按各契约
-#     §5 迭代顺序：线性表用 get_at 正序、stack/queue/deque 用 each/to_a。
+#     §5 迭代顺序：线性表/串用 get_at 正序、stack/queue/deque/树用 each/
+#     to_a（树为层序）、bst 用白盒中序；
+#   - 树遍历保留断言词 assert_preorder / assert_inorder / assert_postorder
+#     （FORMAT.md §3，M3 树族起用）：遍历算法在 runner 层（tree_dfs_array /
+#     tree_dfs_node，不进入实现公开 API），经各树会话的 traverse 入口观测；
+#     线性会话无 traverse 入口——树遍历断言词打在其上即矩阵缺陷。
 #
 # 文件组织：文件内按层分节多次 reopen module Ds——每节 reopen 使各节的
-# ModuleLength/ClassLength 度量独立（rubocop 门禁要求），非风格选择。
+# ModuleLength/ClassLength 度量独立（rubocop 门禁要求），非风格选择；
+# MatrixSessions 本体也按 M1 核心 / M2 / M3 分三节 reopen（同因）。
 #
 # 本机无 Ruby 环境：语法按 DOD 人工自查（重点：frozen 字符串与错误消息
 # 插值、rescue 二分捕获、Struct 访问语法、module_function 单例调用）。
@@ -309,17 +319,21 @@ end
 # ---------------------------------------------------------------------------
 module Ds
   # 每个 case 调用一次工厂：构造全新实例（case 之间状态独立）+ 返回携带
-  # 四个观测入口的会话。方法分派为词表驱动：词表即各契约 §4 签名表的镜像
+  # 五个观测入口的会话。方法分派为词表驱动：词表即各契约 §4 签名表的镜像
   #（方法名 → [参数个数, void 操作?]），矩阵 op 方法名不在词表内即矩阵
   # 缺陷——「词表封闭」（00-naming）的直接体现。
   module MatrixSessions
     # 一个 ADT 会话（对照 C++ 版 AdtSession 的三个 std::function）：
-    #   spec_id —— 实现声明的 SPEC_ID（启动对账用，FORMAT.md §5）；
-    #   size    —— assert_size 的观测入口（当前元素个数）；
-    #   items   —— assert_items 的观测入口（规范顺序快照，契约 §5 迭代序）；
-    #   call    —— 方法分派入口（lambda，参数 (method, args)）；void 操作
-    #              返回 nil（FORMAT.md §1），实现抛的异常原样向上传播。
-    Session = Struct.new(:spec_id, :size, :items, :call)
+    #   spec_id  —— 实现声明的 SPEC_ID（启动对账用，FORMAT.md §5）；
+    #   size     —— assert_size 的观测入口（当前元素个数）；
+    #   items    —— assert_items 的观测入口（规范顺序快照，契约 §5 迭代序）；
+    #   call     —— 方法分派入口（lambda，参数 (method, args)）；void 操作
+    #               返回 nil（FORMAT.md §1），实现抛的异常原样向上传播；
+    #   traverse —— 树族会话的深度优先遍历观测入口（lambda，参数 order：
+    #               "preorder"/"inorder"/"postorder"，FORMAT.md §3 树遍历
+    #               保留断言词的会话侧对应物；线性结构会话不提供——树遍历
+    #               断言词打在无 traverse 的会话上即矩阵缺陷）。
+    Session = Struct.new(:spec_id, :size, :items, :call, :traverse)
 
     # stack 词表（契约 stack.md §4 六方法：push/clear 为 void）。
     STACK_WORDS = {
@@ -348,6 +362,26 @@ module Ds
       "pop_front" => [0, false], "pop_back" => [0, false],
       "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
     }.freeze
+
+    # M2 三结构共用词表（str/sparsematrix/glist 的契约 §4 同为九方法，与
+    # LIST_WORDS 同形——「字符/三元组/原子线性表」全套；参数的载体转换由
+    # 各会话工厂承担，词表层只管方法名与参数个数）。
+    M2_LIST_WORDS = LIST_WORDS
+
+    # M3 三结构词表（binarytree/heap 契约 §4 同为六/七方法；bst 九方法）。
+    # insert/erase/clear 为 void；min/max/find 为非 void 观测。
+    TREE_WORDS = {
+      "insert" => [1, true], "erase" => [1, true], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # bst 词表（契约 bst.md §4 九方法：TREE_WORDS + find/min/max）。
+    BST_WORDS = TREE_WORDS.merge(
+      "find" => [1, false], "min" => [0, false], "max" => [0, false]
+    ).freeze
+
+    # heap 词表（契约 heap.md §4 七方法：TREE_WORDS + min）。
+    HEAP_WORDS = TREE_WORDS.merge("min" => [0, false]).freeze
 
     module_function
 
@@ -420,6 +454,200 @@ module Ds
 
     def make_doublylinklist_session
       linear_session("doublylinklist", Ds::DoublyLinkList)
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # MatrixSessions 第二节（M2 三结构：string / sparsematrix / glist，同一文件
+  # 内 reopen module——每节 reopen 使 ModuleLength 度量独立，rubocop 门禁
+  # 要求的既有手法，见文件头分节注记，非风格选择）。
+  # ---------------------------------------------------------------------------
+  module MatrixSessions
+    module_function
+
+    # ---- M2 三结构会话工厂（WP-RB-M2；string/sparsematrix/glist 的参数与
+    # 快照在矩阵形态（短字符串 / [row,col,value] 整数数组 / 整数原子）与
+    # 实现载体（String 单字符 / Triple 结构体 / 整数或 GList 实例）之间
+    # 互转——转换层即「同一行为契约、不同元素载体」的会话侧对应物）----
+
+    # string 会话工厂（契约 string.md §4 九方法 / §5 规范顺序 = 字符正序）。
+    # 实现类 Ds::Str 的元素载体即长度 1 的 String——与矩阵的短字符串承载
+    # 逐位一一对应（str.rb 载体注记），无需形态转换：单字符校验只设在
+    # 实现入口（非法属 ADT 错误 INVALID，error case 的断言对象），本工厂
+    # 直接 public_send 透传。
+    def make_string_session
+      target = Ds::Str.new
+      items = -> { (0...target.size).map { |i| target.get_at(i) } }
+      call = ->(method, args) { dispatch(target, M2_LIST_WORDS, "string", method, args) }
+      Session.new(Ds::Str::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # sparsematrix 会话工厂（契约 sparsematrix.md §4 九方法 / §5 规范顺序 =
+    # (row, col) 字典序）。矩阵三元组用 [row, col, value] 整数数组承载而
+    # 实现单项为 Ds::SparseMatrix::Triple 结构体——本工厂承担两形态互转：
+    # 入参 [r,c,v] 数组 → Triple（结构非法属矩阵缺陷，校验后报
+    # MatrixRunnerError；坐标/值的语义合法性由实现校验并抛 INVALID——
+    # error case 的断言对象）；get_at/remove_at 返回 Triple → [r,c,v] 数组
+    # （与矩阵 out / assert_items 的 [[r,c,v],...] 形态对齐）。
+    def make_sparsematrix_session
+      target = Ds::SparseMatrix.new
+      items = -> { (0...target.size).map { |i| triple_to_array(target.get_at(i)) } }
+      call = lambda { |method, args|
+        pair = M2_LIST_WORDS[method]
+        if pair.nil?
+          raise MatrixRunnerError,
+                "sparsematrix: method '#{method}' is not in the matrix word list"
+        end
+        require_args(method, args, pair[0])
+        result = target.public_send(method, *triple_args(method, args))
+        pair[1] ? nil : triple_result(method, result)
+      }
+      Session.new(Ds::SparseMatrix::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # glist 会话工厂（契约 glist.md §4 九方法 / §5 规范顺序 = 顶层下标
+    # 正序）。矩阵值域不含对象（FORMAT.md §2），本版矩阵 ops 的元素参数仅
+    # 允许整数原子（契约 §4 补充约定：子表不可作为参数出现在矩阵 ops 中）
+    # ——元素参数直接透传（整数即原子）。get_at/remove_at 的子表返回值在
+    # 矩阵观测侧记 nil 哨兵（契约 §5 顶层快照形态；原子返回整数）。
+    def make_glist_session
+      target = Ds::GList.new
+      items = -> { target.to_a.map { |e| glist_to_matrix(e) } }
+      call = ->(method, args) { dispatch(target, M2_LIST_WORDS, "glist", method, args) }
+      Session.new(Ds::GList::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # Triple → [row, col, value] 整数数组（矩阵比对形态；get_at/remove_at
+    # 的返回值转换，sparsematrix 会话共用）。
+    def triple_to_array(t)
+      [t.row, t.col, t.value]
+    end
+
+    # 稀疏矩阵入参的载体转换：元素位参数（set_at 第 2 位 / insert_at 第 2
+    # 位 / append 第 1 位 / contains 第 1 位）由 [r,c,v] 数组转 Triple，
+    # 下标位参数原样透传。结构非法（非恰三整数数组）属矩阵缺陷，报
+    # MatrixRunnerError（坐标/值的语义合法性由实现校验并抛 INVALID）。
+    def triple_args(method, args)
+      element_at = { "set_at" => 1, "insert_at" => 1, "append" => 0, "contains" => 0 }[method]
+      return args if element_at.nil?
+
+      args.each_with_index.map do |a, k|
+        k == element_at ? triple_arg(a) : a
+      end
+    end
+
+    # [row, col, value] 整数数组 → Ds::SparseMatrix::Triple（结构形态校验：
+    # 恰三整数）。
+    def triple_arg(v)
+      ok = v.is_a?(Array) && v.length == 3 && v.all? { |x| x.is_a?(Integer) }
+      unless ok
+        raise MatrixRunnerError,
+              "sparsematrix: triple argument must be [row, col, value] integers"
+      end
+      Ds::SparseMatrix::Triple.new(v[0], v[1], v[2])
+    end
+
+    # 稀疏矩阵出参的载体转换：非 void 的元素返回值（get_at/remove_at 的
+    # Triple）→ [r,c,v] 数组；contains 的布尔值原样返回。
+    def triple_result(method, result)
+      %w[get_at remove_at].include?(method) ? triple_to_array(result) : result
+    end
+
+    # glist 顶层元素 → 矩阵观测形态：原子记整数值；子表记 nil 哨兵
+    # （矩阵值域不含对象，glist.md §5 顶层快照形态）。
+    def glist_to_matrix(e)
+      e.is_a?(Ds::GList) ? nil : e
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # MatrixSessions 第三节（M3 树族三结构：binarytree / bst / heap + 树遍历
+  # 断言词的会话侧入口；reopen 分节说明见第二节注记）。
+  # ---------------------------------------------------------------------------
+  module MatrixSessions
+    module_function
+
+    # ---- M3 树族三结构会话工厂（WP-T4a spec 就绪后接入；层序断言用
+    # items、深度优先断言用 traverse——遍历算法在 runner 层实现，不进入
+    # 实现公开 API，00-naming §1.6 / FORMAT.md §3）----
+
+    # 树遍历保留断言词的会话侧入口（各树会话的 traverse lambda 共用）：
+    # 在数组载体（层序快照）上按完全二叉树位序递归展开深度优先序列。
+    # order = "preorder"（根左右）/ "inorder"（左根右）/ "postorder"（左右根）。
+    # i 越界即空子树（完全树无洞，位序即存在性）——与 R 版 tree_dfs_array
+    # 同构（binarytree/heap 共用；bst 的二叉链表载体见 bst 会话工厂）。
+    def tree_dfs_array(items, i, order)
+      return [] if i >= items.length
+
+      left = tree_dfs_array(items, (2 * i) + 1, order)
+      right = tree_dfs_array(items, (2 * i) + 2, order)
+      root = [items[i]]
+      case order
+      when "preorder" then root + left + right
+      when "inorder" then left + root + right
+      else left + right + root # postorder
+      end
+    end
+
+    # 二叉链表结点载体的深度优先遍历（bst 用）：node 为实现内部结点
+    #（key/left/right，nil = 空子树），order 语义同上。
+    def tree_dfs_node(node, order)
+      return [] if node.nil?
+
+      left = tree_dfs_node(node.left, order)
+      right = tree_dfs_node(node.right, order)
+      root = [node.key]
+      case order
+      when "preorder" then root + left + right
+      when "inorder" then left + root + right
+      else left + right + root # postorder
+      end
+    end
+
+    # binarytree 会话工厂（契约 binarytree.md §4 六方法 / §5 规范顺序 =
+    # 层序）。快照走实现公开面：each 即层序（Enumerable 契约）。
+    def make_binarytree_session
+      target = Ds::BinaryTree.new
+      items = -> { target.to_a }
+      traverse = ->(order) { tree_dfs_array(target.to_a, 0, order) }
+      call = ->(method, args) { dispatch(target, TREE_WORDS, "binarytree", method, args) }
+      Session.new(Ds::BinaryTree::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # bst 会话工厂（契约 bst.md §4 九方法 / §5 规范顺序 = 中序，即有序键
+    # 序列——assert_items 与 assert_inorder 在本结构下语义一致）。bst 不
+    # include Enumerable（find 避让，bst.rb 类注释）且中序观测不属公开
+    # API——快照/遍历走中序递归收集（白盒只读：@root 结点链上只读收集，
+    # 不改任何内部状态）。
+    def make_bst_session
+      target = Ds::BST.new
+      items = -> { bst_inorder_snapshot(target) }
+      traverse = ->(order) { tree_dfs_node(bst_root(target), order) }
+      call = ->(method, args) { dispatch(target, BST_WORDS, "bst", method, args) }
+      Session.new(Ds::BST::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # heap 会话工厂（契约 heap.md §4 七方法 / §5 规范顺序 = 层序 = 数组
+    # 顺序本身）。快照走 each（层序，Enumerable 契约）。
+    def make_heap_session
+      target = Ds::Heap.new
+      items = -> { target.to_a }
+      traverse = ->(order) { tree_dfs_array(target.to_a, 0, order) }
+      call = ->(method, args) { dispatch(target, HEAP_WORDS, "heap", method, args) }
+      Session.new(Ds::Heap::SPEC_ID, -> { target.size }, items, call, traverse)
+    end
+
+    # bst 的中序快照（assert_items 口径，bst.md §5）：白盒只读——@root
+    # 结点链上中序递归收集，不改任何内部状态（bst 无公开迭代面，见
+    # make_bst_session 注记）。
+    def bst_inorder_snapshot(target)
+      tree_dfs_node(bst_root(target), "inorder")
+    end
+
+    # bst 的根结点白盒只读取口（对照 R 版 __enclos_env__ 私有通道：Ruby 的
+    # 实例变量在 instance_variable_get 通道下只读取出，不触碰内部状态）。
+    def bst_root(target)
+      target.instance_variable_get(:@root)
     end
   end
 end
@@ -640,9 +868,41 @@ module Ds
         assert_size_op(session, args, record)
       elsif method == "assert_items"
         assert_items_op(session, args, record)
+      elsif TREE_ASSERT_WORDS.key?(method)
+        assert_traversal_op(session, method, args, record)
       else
         session.call.call(method, args) # 普通方法（异常原样向上传播）
       end
+    end
+
+    # 树遍历保留断言词（FORMAT.md §3，M3 树族起用）：assert_preorder /
+    # assert_inorder / assert_postorder → 会话 traverse 入口的 order 参数。
+    TREE_ASSERT_WORDS = {
+      "assert_preorder" => "preorder",
+      "assert_inorder" => "inorder",
+      "assert_postorder" => "postorder"
+    }.freeze
+
+    # 树遍历断言 op：断言「深度优先遍历（先序/中序/后序）所得结点值序列与
+    # 预期数组逐位相等」。遍历算法由各树会话的 traverse 入口承载（runner
+    # 层实现，不调用实现公开 API——00-naming §1.6）；未提供 traverse 的
+    # 会话（线性结构）用此断言词即矩阵缺陷。result 恒记 null（FORMAT.md §3）；
+    # 断言失败经 record 上报后继续（不中断本 case）。
+    def assert_traversal_op(session, method, args, record)
+      unless args.length == 1 && args[0].is_a?(Array)
+        raise MatrixRunnerError, "#{method} expects exactly one array argument"
+      end
+      if session.traverse.nil?
+        raise MatrixRunnerError,
+              "#{method}: target session has no traversal observation"
+      end
+      order = TREE_ASSERT_WORDS[method]
+      actual = session.traverse.call(order)
+      unless MatrixJson.equal(actual, args[0])
+        record.call("#{method}: expected #{MatrixJson.to_text(args[0])}, " \
+                    "actual #{MatrixJson.to_text(actual)}")
+      end
+      nil
     end
 
     # assert_size 保留词：runner 层实现，不调用实现公开 API。result 恒记
@@ -692,14 +952,22 @@ module Ds
   module MatrixRunner
     # ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体
     # 零改动）。六结构全量接入（WP-RB-RUN）：stack / seqlist / linklist /
-    # doublylinklist / queue / deque。
+    # doublylinklist / queue / deque；M2 三结构接入（WP-RB-M2）：string /
+    # sparsematrix / glist；M3 首批三结构接入：binarytree / bst / heap——
+    # 十二结构全注册。
     REGISTRY = {
       "stack" => MatrixSessions.method(:make_stack_session),
       "seqlist" => MatrixSessions.method(:make_seqlist_session),
       "linklist" => MatrixSessions.method(:make_linklist_session),
       "doublylinklist" => MatrixSessions.method(:make_doublylinklist_session),
       "queue" => MatrixSessions.method(:make_queue_session),
-      "deque" => MatrixSessions.method(:make_deque_session)
+      "deque" => MatrixSessions.method(:make_deque_session),
+      "string" => MatrixSessions.method(:make_string_session),
+      "sparsematrix" => MatrixSessions.method(:make_sparsematrix_session),
+      "glist" => MatrixSessions.method(:make_glist_session),
+      "binarytree" => MatrixSessions.method(:make_binarytree_session),
+      "bst" => MatrixSessions.method(:make_bst_session),
+      "heap" => MatrixSessions.method(:make_heap_session)
     }.freeze
 
     class << self
