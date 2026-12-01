@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 /**
- * 矩阵 runner 测试：六个 M1 结构各跑一份矩阵 + 对账/error 方向性自检。
+ * 矩阵 runner 测试：十六结构各跑一份矩阵 + 对账/error 方向性自检。
  *
- * 覆盖（PHP 车道 M1 DOD，对齐 python/tests/test_matrix_runner.py）：
- *   - 六矩阵全跑通：stack / seqlist / linklist / doublylinklist / queue / deque
+ * 覆盖（PHP 车道 M1-M6 DOD，对齐 python/tests/test_matrix_runner.py）：
+ *   - 十六矩阵全跑通：stack / seqlist / linklist / doublylinklist / queue / deque
+ *     / string / sparsematrix / glist / unionfind / trie / graph / hash / skiplist
+ *     / bloomfilter / sorting
  *     （spec/tests/<adt>.json 逐 case：普通 case 的 out 逐位比对 + error case 的
  *     "dslib.<CODE>" 消息断言 + assert_size/assert_items 保留词）；
  *   - 对账自检：矩阵 spec_version ↔ 实现 SPEC_ID 一致（FORMAT.md §5，方向性——
@@ -26,25 +28,38 @@ use DsLib\MatrixRunner;
 use DsLib\MatrixRunnerError;
 use PHPUnit\Framework\TestCase;
 
-/** 六矩阵名（= spec/tests/<adt>.json 主名，与注册表键一致）。 */
+/** 全部十六矩阵名（= spec/tests/<adt>.json 主名，与注册表键一致）。 */
 final class MatrixRunnerTest extends TestCase
 {
     private const M1_ADTS = ['stack', 'seqlist', 'linklist', 'doublylinklist', 'queue', 'deque'];
+    private const M2_ADTS = ['string', 'sparsematrix', 'glist'];
+    private const M3_ADTS = ['unionfind', 'trie'];
+    private const M4_ADTS = ['graph'];
+    private const M5_ADTS = ['hash', 'skiplist', 'bloomfilter'];
+    private const M6_ADTS = ['sorting'];
+    private const ALL_ADTS = [
+        ...self::M1_ADTS,
+        ...self::M2_ADTS,
+        ...self::M3_ADTS,
+        ...self::M4_ADTS,
+        ...self::M5_ADTS,
+        ...self::M6_ADTS,
+    ];
 
     public function test_matrix_passes(): void
     {
         /** 逐矩阵：对账 + 全部 case（普通 out 比对 + error 断言 + 保留词）通过（失败清单为空）。 */
-        foreach (self::M1_ADTS as $adt) {
+        foreach (self::ALL_ADTS as $adt) {
             $failures = MatrixRunner::run($adt);
             $this->assertSame([], $failures, "[matrix {$adt}] failures:\n" . \implode("\n", $failures));
         }
     }
 
-    public function test_all_six_adts_registered(): void
+    public function test_all_adts_registered(): void
     {
-        /** 注册表完备性：六 M1 结构全部注册（少注册 = 该矩阵测试静默缺失）。 */
+        /** 注册表完备性：十六结构全部注册（少注册 = 该矩阵测试静默缺失）。 */
         $registered = MatrixRunner::registeredAdts();
-        foreach (self::M1_ADTS as $adt) {
+        foreach (self::ALL_ADTS as $adt) {
             $this->assertContains($adt, $registered);
         }
     }

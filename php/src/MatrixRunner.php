@@ -478,8 +478,13 @@ final class AdtSession
 final class MatrixRunner
 {
     /**
-     * 六结构会话工厂注册表（开发文档 §10：新 ADT = 加一行注册，runner 主体零改动）。
-     * M2 三结构（string / sparsematrix / glist）落地后按同一三步接入。
+     * 十六结构会话工厂注册表（开发文档 §10：新 ADT = 加一行注册，runner 主体零改动）。
+     * M1 六结构（stack/seqlist/linklist/doublylinklist/queue/deque）+
+     * M2 三结构（string/sparsematrix/glist）+
+     * M3 尾批（unionfind/trie）+
+     * M4（graph）+
+     * M5（hash/skiplist/bloomfilter）+
+     * M6（sorting）——十六结构全注册。
      *
      * @return array<string, \Closure(): AdtSession>
      */
@@ -492,6 +497,16 @@ final class MatrixRunner
             'doublylinklist' => static fn (): AdtSession => self::makeDoublyLinkListSession(),
             'queue' => static fn (): AdtSession => self::makeQueueSession(),
             'deque' => static fn (): AdtSession => self::makeDequeSession(),
+            'string' => static fn (): AdtSession => self::makeStrSession(),
+            'sparsematrix' => static fn (): AdtSession => self::makeSparseMatrixSession(),
+            'glist' => static fn (): AdtSession => self::makeGListSession(),
+            'unionfind' => static fn (): AdtSession => self::makeUnionFindSession(),
+            'trie' => static fn (): AdtSession => self::makeTrieSession(),
+            'graph' => static fn (): AdtSession => self::makeGraphSession(),
+            'hash' => static fn (): AdtSession => self::makeHashSession(),
+            'skiplist' => static fn (): AdtSession => self::makeSkipListSession(),
+            'bloomfilter' => static fn (): AdtSession => self::makeBloomFilterSession(),
+            'sorting' => static fn (): AdtSession => self::makeSortingSession(),
         ];
     }
 
@@ -802,6 +817,569 @@ final class MatrixRunner
         };
 
         return new AdtSession(Deque::SPEC_ID, $dq->size(...), $items, $call);
+    }
+
+    // ------------------------------------------------------------------
+    // M2 三结构 + M3 尾批 + M4 + M5 + M6 共十结构会话工厂
+    // ------------------------------------------------------------------
+
+    /**
+     * string 会话工厂（契约 string.md §4 九方法 / §5 规范顺序 = 字符正序）。
+     * 实现类 DsLib\Str 的元素载体即长度 1 的 string——与矩阵的短字符串承载
+     * 逐位一一对应，无需形态转换。Str 的方法签名为 string 类型（非 mixed），
+     * 故不共用 listDispatch（后者签名接收 mixed 元素）。
+     */
+    private static function makeStrSession(): AdtSession
+    {
+        $s = new Str();
+        $items = static function () use ($s): array {
+            $snapshot = [];
+            for ($i = 0; $i < $s->size(); ++$i) {
+                $snapshot[] = Json::string($s->get_at($i));
+            }
+
+            return $snapshot;
+        };
+        $call = static function (string $method, array $args) use ($s): Json {
+            switch ($method) {
+                case 'get_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::string($s->get_at($args[0]->int_v));
+                case 'set_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    $s->set_at($args[0]->int_v, $args[1]->str_v);
+
+                    return Json::nullValue();
+                case 'insert_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    $s->insert_at($args[0]->int_v, $args[1]->str_v);
+
+                    return Json::nullValue();
+                case 'remove_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::string($s->remove_at($args[0]->int_v));
+                case 'append':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $s->append($args[0]->str_v);
+
+                    return Json::nullValue();
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($s->contains($args[0]->str_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($s->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($s->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $s->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("string: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(Str::SPEC_ID, $s->size(...), $items, $call);
+    }
+
+    /**
+     * sparsematrix 会话工厂（契约 sparsematrix.md §4 九方法 / §5 规范顺序 =
+     * (row, col) 字典序）。矩阵三元组用 [row, col, value] 整数数组承载而
+     * 实现单项为 PHP array——两形态一致（实现载体即三整数数组），但需要
+     * 校验结构合法性（非恰三整数数组属矩阵缺陷）；get_at/remove_at 返回值
+     * 即 [r,c,v] 数组（与矩阵 out / assert_items 形态对齐）。
+     */
+    private static function makeSparseMatrixSession(): AdtSession
+    {
+        $sm = new SparseMatrix();
+        $items = static function () use ($sm): array {
+            $snapshot = [];
+            for ($i = 0; $i < $sm->size(); ++$i) {
+                $triple = $sm->get_at($i);
+                $snapshot[] = Json::array_([
+                    Json::integer($triple[0]),
+                    Json::integer($triple[1]),
+                    Json::integer($triple[2]),
+                ]);
+            }
+
+            return $snapshot;
+        };
+        $call = static function (string $method, array $args) use ($sm): Json {
+            switch ($method) {
+                case 'get_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $t = $sm->get_at($args[0]->int_v);
+
+                    return Json::array_([Json::integer($t[0]), Json::integer($t[1]), Json::integer($t[2])]);
+                case 'set_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    $sm->set_at($args[0]->int_v, MatrixRunner::tripleArg($args[1], 'sparsematrix'));
+
+                    return Json::nullValue();
+                case 'insert_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    $sm->insert_at($args[0]->int_v, MatrixRunner::tripleArg($args[1], 'sparsematrix'));
+
+                    return Json::nullValue();
+                case 'remove_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $t = $sm->remove_at($args[0]->int_v);
+
+                    return Json::array_([Json::integer($t[0]), Json::integer($t[1]), Json::integer($t[2])]);
+                case 'append':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $sm->append(MatrixRunner::tripleArg($args[0], 'sparsematrix'));
+
+                    return Json::nullValue();
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($sm->contains(MatrixRunner::tripleArg($args[0], 'sparsematrix')));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($sm->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($sm->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $sm->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("sparsematrix: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(SparseMatrix::SPEC_ID, $sm->size(...), $items, $call);
+    }
+
+    /**
+     * glist 会话工厂（契约 glist.md §4 九方法 / §5 规范顺序 = 顶层下标
+     * 正序）。矩阵值域不含对象（FORMAT.md §2），本版矩阵 ops 的元素参数仅
+     * 允许整数原子（契约 §4 补充约定：子表不可作为参数出现在矩阵 ops 中）
+     * ——元素参数直接透传（整数即原子）。get_at/remove_at 的子表返回值在
+     * 矩阵观测侧记 null 哨兵（契约 §5 顶层快照形态；原子返回整数）。
+     */
+    private static function makeGListSession(): AdtSession
+    {
+        $g = new GList();
+        $items = static function () use ($g): array {
+            $snapshot = [];
+            for ($i = 0; $i < $g->size(); ++$i) {
+                $e = $g->get_at($i);
+                // 原子记整数值；子表记 null 哨兵（契约 §5 顶层快照形态）
+                $snapshot[] = $e instanceof GList ? Json::nullValue() : Json::integer($e);
+            }
+
+            return $snapshot;
+        };
+        $call = static function (string $method, array $args) use ($g): Json {
+            switch ($method) {
+                case 'get_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $e = $g->get_at($args[0]->int_v);
+
+                    return $e instanceof GList ? Json::nullValue() : Json::integer($e);
+                case 'set_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    // 矩阵 ops 元素参数仅允许整数原子（契约 §4 补充约定）
+                    if ($args[1]->kind !== 'int') {
+                        throw new MatrixRunnerError('glist: element argument must be an integer atom in matrix ops');
+                    }
+                    $g->set_at($args[0]->int_v, $args[1]->int_v);
+
+                    return Json::nullValue();
+                case 'insert_at':
+                    MatrixRunner::requireArgs($method, $args, 2);
+                    if ($args[1]->kind !== 'int') {
+                        throw new MatrixRunnerError('glist: element argument must be an integer atom in matrix ops');
+                    }
+                    $g->insert_at($args[0]->int_v, $args[1]->int_v);
+
+                    return Json::nullValue();
+                case 'remove_at':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $e = $g->remove_at($args[0]->int_v);
+
+                    return $e instanceof GList ? Json::nullValue() : Json::integer($e);
+                case 'append':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    if ($args[0]->kind !== 'int') {
+                        throw new MatrixRunnerError('glist: element argument must be an integer atom in matrix ops');
+                    }
+                    $g->append($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    if ($args[0]->kind !== 'int') {
+                        // contains 只对顶层原子生效；非原子入参恒 false
+                        return Json::boolean(false);
+                    }
+
+                    return Json::boolean($g->contains($args[0]->int_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($g->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($g->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $g->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("glist: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(GList::SPEC_ID, $g->size(...), $items, $call);
+    }
+
+    /**
+     * unionfind 会话工厂（契约 §4 六方法 / §5 规范顺序 = 元素值升序，每元素
+     * 对应其 find 根代表元）。快照走 items() 方法（按升序产出根代表元）。
+     */
+    private static function makeUnionFindSession(): AdtSession
+    {
+        $uf = new UnionFind();
+        $items = static fn (): array => \array_map(
+            static fn (int $e): Json => Json::integer($e),
+            $uf->items()
+        );
+        $call = static function (string $method, array $args) use ($uf): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $uf->insert($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'find':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::integer($uf->find($args[0]->int_v));
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($uf->contains($args[0]->int_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($uf->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($uf->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $uf->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("unionfind: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(UnionFind::SPEC_ID, $uf->size(...), $items, $call);
+    }
+
+    /**
+     * trie 会话工厂（契约 §4 六方法 / §5 规范顺序 = 字典序）。快照走
+     * items() 方法（深度优先按子结点字符序 a-z 升序，天然产生字典序）。
+     */
+    private static function makeTrieSession(): AdtSession
+    {
+        $t = new Trie();
+        $items = static fn (): array => \array_map(
+            static fn (string $s): Json => Json::string($s),
+            $t->items()
+        );
+        $call = static function (string $method, array $args) use ($t): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $t->insert($args[0]->str_v);
+
+                    return Json::nullValue();
+                case 'find':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::string($t->find($args[0]->str_v));
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($t->contains($args[0]->str_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($t->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($t->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $t->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("trie: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(Trie::SPEC_ID, $t->size(...), $items, $call);
+    }
+
+    /**
+     * graph 会话工厂（契约 §4 五方法 / §5 规范顺序 = 顶点编号升序）。
+     * 快照走 items() 方法（按顶点编号升序产出）。
+     */
+    private static function makeGraphSession(): AdtSession
+    {
+        $g = new Graph();
+        $items = static fn (): array => \array_map(
+            static fn (int $e): Json => Json::integer($e),
+            $g->items()
+        );
+        $call = static function (string $method, array $args) use ($g): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $g->insert($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($g->contains($args[0]->int_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($g->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($g->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $g->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("graph: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(Graph::SPEC_ID, $g->size(...), $items, $call);
+    }
+
+    /**
+     * hash 会话工厂（契约 §4 七方法 / §5 规范顺序 = 插入序）。快照走
+     * items() 方法（按 insert 调用次序产出键序列）。
+     */
+    private static function makeHashSession(): AdtSession
+    {
+        $h = new Hash();
+        $items = static fn (): array => \array_map(
+            static fn (int $e): Json => Json::integer($e),
+            $h->items()
+        );
+        $call = static function (string $method, array $args) use ($h): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $h->insert($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'erase':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $h->erase($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'find':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::integer($h->find($args[0]->int_v));
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($h->contains($args[0]->int_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($h->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($h->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $h->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("hash: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(Hash::SPEC_ID, $h->size(...), $items, $call);
+    }
+
+    /**
+     * skiplist 会话工厂（契约 §4 九方法 / §5 规范顺序 = 升序）。快照走
+     * items() 方法（底层有序链表顺序，即键值升序）。跳表非树结构，无
+     * assert_preorder 等（契约 §5 注记）。
+     */
+    private static function makeSkipListSession(): AdtSession
+    {
+        $sl = new SkipList();
+        $items = static fn (): array => \array_map(
+            static fn (int $e): Json => Json::integer($e),
+            $sl->items()
+        );
+        $call = static function (string $method, array $args) use ($sl): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $sl->insert($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'erase':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $sl->erase($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'find':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::integer($sl->find($args[0]->int_v));
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($sl->contains($args[0]->int_v));
+                case 'min':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($sl->min());
+                case 'max':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($sl->max());
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($sl->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($sl->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $sl->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("skiplist: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(SkipList::SPEC_ID, $sl->size(...), $items, $call);
+    }
+
+    /**
+     * bloomfilter 会话工厂（契约 §4 五方法 / §5 规范顺序不适用，assert_items
+     * 恒为 []）。快照恒为空数组（布隆过滤器不存储元素，契约 §5）。
+     */
+    private static function makeBloomFilterSession(): AdtSession
+    {
+        $bf = new BloomFilter();
+        $items = static fn (): array => [];  // assert_items 恒为 []（契约 §5）
+        $call = static function (string $method, array $args) use ($bf): Json {
+            switch ($method) {
+                case 'insert':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    $bf->insert($args[0]->int_v);
+
+                    return Json::nullValue();
+                case 'contains':
+                    MatrixRunner::requireArgs($method, $args, 1);
+
+                    return Json::boolean($bf->contains($args[0]->int_v));
+                case 'size':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::integer($bf->size());
+                case 'empty':
+                    MatrixRunner::requireArgs($method, $args, 0);
+
+                    return Json::boolean($bf->empty());
+                case 'clear':
+                    MatrixRunner::requireArgs($method, $args, 0);
+                    $bf->clear();
+
+                    return Json::nullValue();
+            }
+            throw new MatrixRunnerError("bloomfilter: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(BloomFilter::SPEC_ID, $bf->size(...), $items, $call);
+    }
+
+    /**
+     * sorting 会话工厂（契约 §4 / 矩阵格式适配 §4）：sorting 为纯函数库，
+     * 无实例化对象——每 op 独立调用 Sorting::sort(arr)。spec_id 取
+     * Sorting::SPEC_ID（函数库层声明，非对象常量）。size/items 为占位
+     *（sorting 无 size/items 概念，矩阵不用 assert_size/assert_items）。
+     */
+    private static function makeSortingSession(): AdtSession
+    {
+        $call = static function (string $method, array $args): Json {
+            switch ($method) {
+                case 'sort':
+                    MatrixRunner::requireArgs($method, $args, 1);
+                    if ($args[0]->kind !== 'arr') {
+                        throw new MatrixRunnerError('sort: argument must be an array of integers');
+                    }
+                    // 将 Json 数组转为 PHP int 数组
+                    $arr = [];
+                    foreach ($args[0]->arr_v as $elem) {
+                        if ($elem->kind !== 'int') {
+                            throw new MatrixRunnerError('sort: array elements must be integers');
+                        }
+                        $arr[] = $elem->int_v;
+                    }
+                    $sorted = Sorting::sort($arr);
+
+                    return Json::array_(\array_map(
+                        static fn (int $e): Json => Json::integer($e),
+                        $sorted
+                    ));
+            }
+            throw new MatrixRunnerError("sorting: method '{$method}' is not in the matrix word list");
+        };
+
+        return new AdtSession(Sorting::SPEC_ID, static fn (): int => 0, static fn (): array => [], $call);
+    }
+
+    /**
+     * sparsematrix 会话工厂的辅助：Json array（三整数）→ PHP array [row, col, value]。
+     * 结构非法（非恰三整数数组）属矩阵缺陷，报 MatrixRunnerError。
+     */
+    private static function tripleArg(Json $v, string $adt): array
+    {
+        if ($v->kind !== 'arr' || \count($v->arr_v) !== 3
+            || $v->arr_v[0]->kind !== 'int' || $v->arr_v[1]->kind !== 'int' || $v->arr_v[2]->kind !== 'int') {
+            throw new MatrixRunnerError("{$adt}: triple argument must be [row, col, value] integers");
+        }
+
+        return [$v->arr_v[0]->int_v, $v->arr_v[1]->int_v, $v->arr_v[2]->int_v];
     }
 
     // ------------------------------------------------------------------
