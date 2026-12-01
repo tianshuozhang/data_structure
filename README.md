@@ -2,12 +2,14 @@
 
 # 📚 dslib — 教科书级数据结构库
 
-**Textbook-grade data structures in three languages, one shared contract**
-**三语言共享同一契约的教科书级数据结构库**
+**Textbook-grade data structures in five languages, one shared contract**
+**五语言共享同一契约的教科书级数据结构库**
 
 ![C++](https://img.shields.io/badge/C++-✅-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-✅-3776AB?style=flat-square&logo=python&logoColor=white)
 ![R](https://img.shields.io/badge/R-✅-276DC3?style=flat-square&logo=r&logoColor=white)
+![Ruby](https://img.shields.io/badge/Ruby-✅-CC342D?style=flat-square&logo=ruby&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-🚧-777BB4?style=flat-square&logo=php&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-success?style=flat-square)
 
 </div>
@@ -16,15 +18,15 @@
 
 ## 📖 简介
 
-**English** — A textbook-grade data structure library covering the 408 / Yan Weimin curriculum, implemented in C++, Python and R. All three share one API contract and one JSON test-matrix suite, so behavior stays consistent across languages. Teaching-first: every implementation is readable line by line.
+**English** — A textbook-grade data structure library covering the 408 / Yan Weimin curriculum, implemented in C++, Python, R, Ruby and PHP. All five share one API contract and one JSON test-matrix suite, so behavior stays consistent across languages. Teaching-first: every implementation is readable line by line.
 
-**中文** — 一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**（教学验证赛道），提供 **C++ / Python / R** 三种语言实现。三语言不共享代码，但共享**同一 API 契约**与**同一测试矩阵**——同名方法、同参数、同错误行为，学会一门即可无缝切换。
+**中文** — 一套以 408 / 严蔚敏教材结构为范围底版的**教科书级数据结构库**（教学验证赛道），提供 **C++ / Python / R / Ruby / PHP** 五种语言实现。五语言不共享代码，但共享**同一 API 契约**与**同一测试矩阵**——同名方法、同参数、同错误行为，学会一门即可无缝切换。
 
 三重价值：
 
 1. **学习/教学范本**——可读性优先：每个实现逐行可被「刚学完该结构理论课的学生」读懂；文件头注释标教材章节（严蔚敏/王道）、每方法复杂度表（best/avg/worst/space）、与教材 1-based 下标的差异说明。
 2. **补全语言生态缺口**——Python 缺统一全套 ADT 的「全家桶」，R 的栈/队列/堆/有序结构近乎真空；本库一次补齐。
-3. **跨语言行为一致性**——三语言实现跑**同一份 JSON 测试矩阵**，行为对账靠机器而非口头约定。
+3. **跨语言行为一致性**——五语言实现跑**同一份 JSON 测试矩阵**，行为对账靠机器而非口头约定。
 
 **定位红线**：不做工业性能竞争（C++ 不替代 STL、Python 极致性能建议 sortedcontainers）、不做并发安全、不做持久化/分布式结构。
 
@@ -91,7 +93,7 @@ R6 引用语义，深拷贝用 `$clone()`。
 ## 🧪 一致性保证
 
 - **契约**：每个结构一份七节契约（`spec/containers/*.md`）——教材对应、状态不变量、五语言复制语义、方法签名与复杂度、迭代顺序、演进规则、矩阵引用。
-- **测试矩阵**：`spec/tests/*.json` 同一份操作序列在三语言执行同一断言；`assert_items` 校验内部状态快照，error case 校验异常类型与错误码。
+- **测试矩阵**：`spec/tests/*.json` 同一份操作序列在五语言执行同一断言；`assert_items` 校验内部状态快照，error case 校验异常类型与错误码。
 - **SPEC_ID 对账**：每个实现类携带 `SPEC_ID = "dslib.<adt>@<version>"`，与矩阵版本对账防漂移。
 
 ## 📄 文档
