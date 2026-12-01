@@ -9,11 +9,30 @@
       - 测试矩阵：../../spec/tests/*.json（跨语言复用）
     总纲见 ../../docs/开发文档.md。
 
+便捷导出（M1 六结构，契约 spec_version 均 @1）：
+    Stack / SeqList / LinkList / DoublyLinkList / Queue / Deque。
+    从子模块 import（from dslib import Stack）与从子模块直取
+    （from dslib.stack import Stack）等价。
+
 版本：
-    本包版本号遵循 semver；当前 0.0.1 为脚手架阶段（无任何结构实现）。
+    本包版本号遵循 semver，与 pyproject.toml [project] version 保持一致；
+    当前 0.0.1（M1 六结构已落地，版本发布节奏由发布流程统一决定）。
 """
+
+from dslib.deque import Deque
+from dslib.doublylinklist import DoublyLinkList
+from dslib.linklist import LinkList
+from dslib.queue import Queue
+from dslib.seqlist import SeqList
+from dslib.stack import Stack
 
 __version__ = "0.0.1"
 
-# 数据结构实现占位：按里程碑（开发文档 §9）逐个新增 src/dslib/<adt>.py，
-# 并在本文件按需挂出便捷导出。当前刻意不 import 任何结构模块。
+__all__ = [
+    "Deque",
+    "DoublyLinkList",
+    "LinkList",
+    "Queue",
+    "SeqList",
+    "Stack",
+]
