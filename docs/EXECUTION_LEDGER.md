@@ -8,10 +8,10 @@
 | 车道 | agent | 范围 | 当前状态 |
 |---|---|---|---|
 | cpp | （参考实现车道） | M1 ✅ M2 ✅ M3+ 待派 | M1/M2 已交付；M3 起按 spec 就绪逐结构推进 |
-| python | 车道 agent | M1–M6 全程 | M1 已交付（六模块+113 测试）；M2 起交车道 agent |
-| r | 车道 agent | M1–M6 全程 | M1/M2 已交付（九结构+runner）；M3 起交车道 agent |
-| ruby | 车道 agent | M1–M6 全程 | M1 已交付（从 tag v0.3.0 恢复：六结构+runner）；M2 起交车道 agent |
-| php | 车道 agent | M1–M6 全程 | 未启动；从 bootstrap 开始全程负责 |
+| python | LANE-PY agent | M1–M6 全程 | **doing**：M1 runner + M2 三结构（车道 agent 已派发） |
+| r | LANE-R agent | M1–M6 全程 | **doing**：M3 契约就绪检查 + 推进（车道 agent 已派发） |
+| ruby | LANE-RB agent | M1–M6 全程 | **doing**：M2 三结构 + runner 注册（车道 agent 已派发） |
+| php | LANE-PH agent | M1–M6 全程 | **doing**：bootstrap + M1（车道 agent 已派发） |
 
 ## 已交付基线（验收 done，车道 agent 的起点）
 
@@ -38,10 +38,10 @@
 
 | WP_ID | 车道 | 任务 | 状态 |
 |---|---|---|---|
-| LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | todo |
-| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | todo |
-| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | todo |
-| LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | todo |
+| LANE-PY | python | 全程：M1 矩阵 runner 补齐 → M2 三结构+注册 → M3 起逐结构（spec 就绪即做） → … → M6 | doing（2026-12-01 派发） |
+| LANE-R | r | 全程：M3 起逐结构（M1/M2 已交付） → … → M6 | doing（2026-12-01 派发） |
+| LANE-RB | ruby | 全程：M2 三结构+runner 注册（M1 已交付） → M3 起 → … → M6 | doing（2026-12-01 派发） |
+| LANE-PH | php | 全程：bootstrap（脚手架+CI） → M1 六结构+runner → M2 → … → M6 | doing（2026-12-01 派发） |
 
 ## blocked 记录
 
