@@ -73,11 +73,11 @@ class TestMatrixRunnerTreeMatrices:
 
 
 class TestMatrixRunnerM3bMatrices:
-    """M3 次批三结构矩阵（avl / rbtree / huffman）。
+    """M3 次批三结构矩阵（avl / rbtree / huffman）——全量跑通。
 
-    avl/huffman 矩阵全量跑通（契约推演一致）；rbtree 矩阵 case 12 存在与契约
-    CLRS 修复推演不符的期望值（见 test_rbtree.py 文件头注 + test_case_12 xfail），
-    全量跑通暂以 xfail 锁定——待编排者裁定后同步。
+    rbtree case 11 差异已修复（24dac14：矩阵 preorder [10,25,20,30] 修正为
+    [25,10,20,30]——CLRS delete-fixup 情形 4 旋转上升；契约 §4 #2 改后继口径）。
+    xfail 锁解锁。
     """
 
     def test_avl_matrix_passes(self) -> None:
@@ -88,17 +88,8 @@ class TestMatrixRunnerM3bMatrices:
         """huffman 矩阵全量跑通（在线归一 + 层序/先序/中序/后序对账）。"""
         assert run_matrix("huffman") is True
 
-    @pytest.mark.xfail(
-        reason=(
-            "rbtree 矩阵 case 12 erase 5 后 assert_preorder 与契约 CLRS 修复推演"
-            "不符（矩阵值 [10,25,20,30]，契约值 [25,10,20,30]——删黑叶触发双黑"
-            "修复，25 上抬为根；WP-T4b 模拟器 sim11.ps1 跳过 NIL 双重黑修复）。"
-            "本实现按契约实现，矩阵值待编排者裁定后同步。"
-        ),
-        strict=True,
-    )
     def test_rbtree_matrix_passes(self) -> None:
-        """rbtree 矩阵全量跑通——case 12 矩阵缺陷，xfail 锁定。"""
+        """rbtree 矩阵全量跑通（CLRS 后继 + 双黑修复，case 11 已修正）。"""
         assert run_matrix("rbtree") is True
 
 

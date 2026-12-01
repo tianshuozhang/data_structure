@@ -6,15 +6,10 @@
 # 另加 $clone 深拷贝用例、SPEC_ID 对账用例与红黑五性质白盒用例
 #（DOD #4：红黑性质 1/2/3/4/5 白盒校验，契约 §4 补充约定）。
 #
-# 【矩阵差异登记——case 11】：insert 10,5,30,20,25; erase 5。
-# CLRS/王道标准 delete-fixup 情形 4（兄弟黑、右侄红→染父色/父变黑/右侄变黑/
-# 左旋父）给出先序 [25,10,20,30]——兄弟 25 上升为新根；矩阵预期 [10,25,20,30]
-# 不满足红黑性质 5（左路黑高恒 1、右路 ≥2，无合法着色）。本实现严格按 CLRS
-# 标准实现（契约 §4 补充约定「叔红共染优先于旋转」+ CLRS delete-fixup 口径），
-# 故本 case 的 assert_preorder 与矩阵预期出入——差异待契约裁定（对照
-# cpp/tests/rbtree_test.cpp case 11 同差异登记）。
-# 本测试断言矩阵预期值以记录差异，红黑性质白盒校验仍全满足（仅树形与矩阵
-# 预期不同）；matrix_run("rbtree") 整矩阵会在 case 11 报 preorder 失败。
+# 【矩阵差异登记——已修复（24dac14）】：case 11 原 matrix 预期 [10,25,20,30]
+# 在 CLRS delete-fixup 下不可达（不满足红黑性质 5）。矩阵已修正为
+# [25,10,20,30]（CLRS 情形 4 旋转上升）；契约 §4 #2 erase 双孩子由前驱改后继
+# （CLRS RB-DELETE TREE-SUCCESSOR 口径）。本测试自始按 CLRS 标准实现。
 #
 # 辅助快照：snap_inorder / snap_preorder / snap_postorder——先 $clone()
 # 深拷贝再对副本递归遍历（与矩阵 runner 的 tree_dfs_node 同算法），
@@ -231,8 +226,8 @@ test_that("rbtree matrix case 10: erase 根 10（双孩子）", {
   expect_true(rb_properties_ok(t))
 })
 
-# ---- 矩阵 case 11（erase 5，双黑修复——矩阵差异项，见文件头）----
-test_that("rbtree matrix case 11: erase 5 双黑修复（矩阵差异项）", {
+# ---- 矩阵 case 11（erase 5，双黑修复——差异已修复，24dac14）----
+test_that("rbtree matrix case 11: erase 5 双黑修复（CLRS 情形 4 旋转上升）", {
   t <- RbTree$new()
   for (k in c(10, 5, 30, 20, 25)) {
     t$insert(k)
@@ -240,13 +235,10 @@ test_that("rbtree matrix case 11: erase 5 双黑修复（矩阵差异项）", {
   t$erase(5)                           # 黑叶删除 → 双黑修复
   expect_equal(t$size(), 4)
   expect_equal(snap_inorder(t), list(10, 20, 25, 30))
-  # 矩阵预期 [10,25,20,30]——CLRS 标准实现给出 [25,10,20,30]（见文件头登记）。
-  # 红黑性质白盒校验仍全满足（仅树形与矩阵预期不同）。
+  # CLRS delete-fixup 情形 4：兄弟 25 黑+右侄 30 红 → 染父色/父变黑/右侄变黑/
+  # 左旋父，25 上升为新根。矩阵已在 24dac14 修正为 [25,10,20,30]。
   expect_true(rb_properties_ok(t))
-  # 差异记录：本实现 preorder 为 [25,10,20,30]（CLRS 情形 4 旋转上升），
-  # 矩阵预期 [10,25,20,30] 不满足性质 5。此处断言矩阵值以记录差异
-  #（非致命：expect_equal 失败不中断本 test_that，红黑性质校验已通过）。
-  expect_equal(snap_preorder(t), list(10, 25, 20, 30))
+  expect_equal(snap_preorder(t), list(25, 10, 20, 30))
 })
 
 # ---- 矩阵 case 12（find 返回值对账 + contains）----

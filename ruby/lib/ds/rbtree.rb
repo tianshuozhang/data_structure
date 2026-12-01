@@ -412,57 +412,65 @@ module Ds
 
     # 插入修复（CLRS RB-INSERT-FIXUP）：叔红共染优先（上溯继续）／叔黑旋转
     #（LL/RR/LR/RL 四型，1–2 次旋转 + 变色，修复终止）。根恒染黑收尾。
+    # 左右两分支各由 fixup_insert_left / fixup_insert_right 承载
+    #（MethodLength 20 拆分）。返回更新后的 node（上溯目标）。
     def insert_fixup(node)
       while !node.parent.nil? && node.parent.color == RED
         parent = node.parent
         grand = parent.parent
-        break if grand.nil? # 父为根（红）→ 根染黑收尾即可
+        break if grand.nil?
 
-        if parent.equal?(grand.left)
-          uncle = grand.right
-          if color_of(uncle) == RED
-            # 叔红共染：父、叔染黑，祖染红，上溯至祖
-            parent.color = BLACK
-            uncle.color = BLACK
-            grand.color = RED
-            node = grand
-          else
-            # 叔黑旋转
-            if node.equal?(parent.right)
-              # LR 型：先左旋父，转化为 LL
-              node = parent
-              rotate_left(node)
-              parent = node.parent
-              grand = parent.parent unless parent.nil?
-            end
-            # LL 型：父染黑、祖染红、右旋祖
-            parent.color = BLACK
-            grand.color = RED
-            rotate_right(grand)
-          end
-        else
-          uncle = grand.left
-          if color_of(uncle) == RED
-            parent.color = BLACK
-            uncle.color = BLACK
-            grand.color = RED
-            node = grand
-          else
-            if node.equal?(parent.left)
-              # RL 型：先右旋父，转化为 RR
-              node = parent
-              rotate_right(node)
-              parent = node.parent
-              grand = parent.parent unless parent.nil?
-            end
-            # RR 型：父染黑、祖染红、左旋祖
-            parent.color = BLACK
-            grand.color = RED
-            rotate_left(grand)
-          end
-        end
+        node = if parent.equal?(grand.left)
+                 fixup_insert_left(node, parent, grand)
+               else
+                 fixup_insert_right(node, parent, grand)
+               end
       end
       @root.color = BLACK
+    end
+
+    # 左分支插入修复（父为祖左孩子）：叔红共染上溯 / 叔黑 LR→LL 旋转。
+    # 返回更新后的 node（叔红时上溯至祖，叔黑旋转后修复终止——node 不再
+    # 红父，循环退出）。
+    def fixup_insert_left(node, parent, grand)
+      uncle = grand.right
+      if color_of(uncle) == RED
+        parent.color = BLACK
+        uncle.color = BLACK
+        grand.color = RED
+        grand # 上溯至祖
+      else
+        if node.equal?(parent.right)
+          node = parent
+          rotate_left(node)
+          parent = node.parent
+        end
+        parent.color = BLACK
+        parent.parent.color = RED
+        rotate_right(parent.parent)
+        node # 修复终止（父染黑后循环退出）
+      end
+    end
+
+    # 右分支插入修复（父为祖右孩子）：对称于 fixup_insert_left。
+    def fixup_insert_right(node, parent, grand)
+      uncle = grand.left
+      if color_of(uncle) == RED
+        parent.color = BLACK
+        uncle.color = BLACK
+        grand.color = RED
+        grand
+      else
+        if node.equal?(parent.left)
+          node = parent
+          rotate_right(node)
+          parent = node.parent
+        end
+        parent.color = BLACK
+        parent.parent.color = RED
+        rotate_left(parent.parent)
+        node
+      end
     end
 
     # 左旋（CLRS LEFT-ROTATE）：node 的右孩子上提，node 下沉为左孩子。

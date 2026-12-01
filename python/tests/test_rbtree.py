@@ -10,14 +10,10 @@
     不变量 2，列为单元测试实现层职责；
   - SPEC_ID 对账；引用语义；fail-before-mutate。
 
-注（矩阵缺陷记录——上报待编排者裁定）：
-  case 12（erase 5 后 assert_preorder）矩阵预期 [10,25,20,30]，但按契约
-  §4 方法 2 的 CLRS RB-DELETE-FIXUP（双黑修复）推演应为 [25,10,20,30]：
-  删黑叶 5 触发双黑，兄弟 25 红旋转 + 兄弟黑全黑侄上溯，最终 25 上抬为根。
-  WP-T4b 模拟器（.cac/wp-t4b-sim/sim11.ps1）的 RB-Delete-Fixup 以
-  `while ($x -and ...)` 跳过 x=$null（NIL 双重黑）的修复——与契约不符。
-  本实现按契约实现（CLRS 修复），case 12 矩阵值待编排者裁定后同步。
-  下方 test_case_12 以 xfail 锁定该差异（契约值见 test_case_12_contract_value）。
+注（矩阵差异登记——已修复 24dac14）：case 11（R/Python 编号差异，矩阵 case 11）
+  erase 5 后 assert_preorder 原矩阵预期 [10,25,20,30] 在 CLRS delete-fixup 下
+  不可达；矩阵已修正为 [25,10,20,30]（情形 4 旋转上升，25 为根）；契约 §4 #2
+  erase 双孩子改后继口径（CLRS RB-DELETE）。本测试自始按 CLRS 标准实现。
 """
 
 import copy
@@ -228,19 +224,10 @@ class TestRbTreeMatrix:
         assert inorder(t) == [5, 30]
         assert preorder(t) == [30, 5]
 
-    @pytest.mark.xfail(
-        reason=(
-            "矩阵缺陷（上报待编排者裁定）：case 12 erase 5 后 assert_preorder "
-            "矩阵值 [10,25,20,30] 与契约 CLRS RB-DELETE-FIXUP 推演 "
-            "[25,10,20,30] 不符——删黑叶 5 触发双黑修复（兄弟 25 红 + 全黑"
-            "侄上溯），25 上抬为根。WP-T4b 模拟器 sim11.ps1 的 fixup 跳过 "
-            "NIL 双重黑修复，与契约 §4 方法 2 不符。本实现按契约实现。"
-        ),
-        strict=True,
-    )
     def test_case_12_erase_leaf_rebalance(self) -> None:
-        """case 12：erase 黑叶 5 → 双黑修复。矩阵值 [10,25,20,30]，契约值
-        [25,10,20,30]——xfail 锁定差异（见文件头注）。
+        """case 12：erase 黑叶 5 → 双黑修复（CLRS delete-fixup 情形 4）。
+
+        矩阵已在 24dac14 修正为 [25,10,20,30]（25 上抬为根）。
         """
         t = RbTree()
         for e in (10, 5, 30, 20, 25):
@@ -248,8 +235,7 @@ class TestRbTreeMatrix:
         t.erase(5)
         assert t.size() == 4
         assert inorder(t) == [10, 20, 25, 30]
-        # 矩阵预期值（与契约 CLRS 修复推演不符——xfail）
-        assert preorder(t) == [10, 25, 20, 30]
+        assert preorder(t) == [25, 10, 20, 30]
 
     def test_case_12_contract_value(self) -> None:
         """case 12 的契约正确值（CLRS RB-DELETE-FIXUP 推演）：

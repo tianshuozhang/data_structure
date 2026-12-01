@@ -17,14 +17,11 @@
 #
 # 矩阵文件头对账（spec/tests/rbtree.json：{"adt":"rbtree","spec_version":1}）。
 #
-# **矩阵对账差异声明**（rbtree.rb 文件头同口径）：
-#   - case 11（erase 根 10，双孩子）：本实现按 CLRS 后继替换口径 → 先序
-#     [30,5]（与矩阵一致）。
-#   - case 12（erase 5，黑叶）：本实现按 CLRS 双黑修复口径 → 先序
-#     [25,10,20,30]，与矩阵预期 [10,25,20,30] 不一致（矩阵为朴素 BST 删除，
-#     黑高不平衡、违反性质 5）。本测试按契约实现断言 [25,10,20,30] 并在
-#     matrix_runner 矩阵驱动路径上报差异（case 12 矩阵预期需修正为
-#     [25,10,20,30]）。
+# **矩阵对账差异声明——已修复（24dac14）**：
+#   - case 11（erase 根 10）：CLRS 后继替换 → 先序 [30,5]（与矩阵一致）。
+#   - case 12（erase 5，黑叶）：CLRS 双黑修复 → 先序 [25,10,20,30]；
+#     矩阵已在 24dac14 修正为同一值（原 [10,25,20,30] 在 CLRS 下不可达）；
+#     契约 §4 #2 erase 双孩子改后继口径。本测试自始按 CLRS 标准实现。
 
 require "minitest/autorun"
 require_relative "../lib/ds"
@@ -132,8 +129,8 @@ class RbTreeMatrixTest < Minitest::Test
     assert_equal [30, 5], Ds::MatrixSessions.tree_dfs_node(root_of(t), "preorder")
   end
 
-  # case 12：erase 黑叶 + 双黑修复（删 5 → 先序 [25,10,20,30]，CLRS 修复口径，
-  # 矩阵预期 [10,25,20,30] 为朴素 BST 删除——上报差异）。
+  # case 12：erase 黑叶 + 双黑修复（CLRS delete-fixup 情形 4 → 先序 [25,10,20,30]，
+  # 矩阵已在 24dac14 修正为同一值）。
   def test_case_12_erase_black_leaf_double_black_fixup
     t = build([10, 5, 30, 20, 25])
     t.erase(5)

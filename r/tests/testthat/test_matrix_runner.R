@@ -77,13 +77,11 @@ test_that("avl 矩阵：全部 case 跑通（对账 + 26 case，含四型旋转 
   expect_error(matrix_run("avl"), NA)
 })
 
-# rbtree 矩阵：case 11（erase 5 双黑修复）CLRS 标准给出先序 [25,10,20,30]，
-# 矩阵预期 [10,25,20,30]——已知差异（矩阵值不满足红黑性质 5），待契约裁定。
-# 本实现按 CLRS 标准实现，matrix_run("rbtree") 在 case 11 报 preorder 失败
-#（对照 cpp/tests/matrix_runner.cpp MatrixRunnerRbTree.AllMatrixCases 同差异）。
-test_that("rbtree 矩阵：case 11 差异项致 matrix_run 报错（CLRS vs 矩阵预期）", {
-  expect_error(matrix_run("rbtree"),
-               regexp = "assert_preorder")
+# rbtree 矩阵：case 11 差异已修复（24dac14：矩阵 preorder [10,25,20,30] 修正为
+# [25,10,20,30]——CLRS delete-fixup 情形 4 旋转上升确定行为；契约 §4 #2 改后继口径）。
+# 「预期失败」锁解锁，恢复全量 NA 断言。
+test_that("rbtree 矩阵：全部 case 跑通（对账 + 24 case，含 CLRS 后继/双黑修复）", {
+  expect_error(matrix_run("rbtree"), NA)
 })
 
 # huffman 矩阵：全部 case 跑通（对账 + 9 case，无 error case——本结构无
