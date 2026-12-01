@@ -26,10 +26,10 @@
 
 | WP_ID | 类型 | 目标 | 依赖 | 状态 | 产物路径 | DOD 核对时间 |
 |---|---|---|---|---|---|---|
-| WP-T1 | runner | Python 矩阵 runner（六 M1 结构注册，对齐 C++/R 版行为） | Python M1 done | todo | python/src/dslib/matrix_runner.py + python/tests/test_matrix_runner.py | |
+| WP-T1 | runner | Python 矩阵 runner（六 M1 结构注册，对齐 C++/R 版行为） | Python M1 done | doing | python/src/dslib/matrix_runner.py + python/tests/test_matrix_runner.py | |
 | WP-T2 | lang-impl | Python M2 三结构（Str/SparseMatrix/GList）+ runner 注册 | WP-T1 | todo | python/src/dslib/{str,sparsematrix,glist}.py + 测试 | |
 | WP-T3 | docs | python/README 使用文档补全（根 README 已三语言化重写） | WP-T2 | todo | python/README.md | |
-| WP-T4 | spec | M3 树族契约+矩阵（二叉树/BST/AVL/红黑树/堆/哈夫曼/并查集/Trie——体量大，拆多批派发） | spec 体系 done | todo | spec/containers/ + spec/tests/ | 按结构逐个展开 |
+| WP-T4 | spec | M3 树族契约+矩阵（二叉树/BST/AVL/红黑树/堆/哈夫曼/并查集/Trie——体量大，拆多批派发） | spec 体系 done | doing | spec/containers/ + spec/tests/ | T4a 首批（binarytree/bst/heap）已派发；AVL/红黑树/哈夫曼/并查集/Trie 为后续批次 |
 | WP-T5+ | cpp-impl→Python→R | M3 各结构五链（每个结构：cpp-impl+runner 注册 → Python → R） | WP-T4 各契约 | todo | — | M3 逐结构展开登记 |
 | WP-M6 | spec+impl | M4 图 / M5 查找 / M6 排序（含词表提案：KMP 入口等） | M3 完成 | todo | — | 后续展开 |
 
