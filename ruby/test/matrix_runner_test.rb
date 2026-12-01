@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 十五矩阵驱动。
+# dslib Ruby 矩阵 runner 测试（minitest）—— spec/tests/*.json 二十二矩阵驱动。
 #
-# 前 15 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
+# 前 22 个 test 方法：每方法跑一个矩阵（对账 + 逐 case + 逐 op），全过即
 # 通过（Ds.matrix_run 抛错即 minitest 判失败），对应 cpp 端各 ADT 的
 # MatrixRunner<Adt> AllMatrixCases 与 R 版 test_matrix_runner.R 的矩阵块。
 #
@@ -109,6 +109,46 @@ class MatrixRunnerTest < Minitest::Test
   def test_rbtree_matrix
     assert_operator Ds.matrix_run("rbtree"), :==, true
   end
+
+  # unionfind 矩阵（M3 尾批）：10 个 case（6 普通 + 2 KEY_EXISTS + 2 NOT_FOUND）。
+  def test_unionfind_matrix
+    assert_operator Ds.matrix_run("unionfind"), :==, true
+  end
+
+  # trie 矩阵（M3 尾批）：13 个 case（7 普通 + 2 KEY_EXISTS + 2 NOT_FOUND +
+  # 2 INVALID——含字典序快照 + 共享前缀）。
+  def test_trie_matrix
+    assert_operator Ds.matrix_run("trie"), :==, true
+  end
+
+  # hash 矩阵（M4）：13 个 case（7 普通 + 2 KEY_EXISTS + 4 NOT_FOUND——
+  # 含插入序快照 + erase 后序保持）。
+  def test_hash_matrix
+    assert_operator Ds.matrix_run("hash"), :==, true
+  end
+
+  # skiplist 矩阵（M5）：16 个 case（9 普通 + 2 KEY_EXISTS + 3 NOT_FOUND +
+  # 2 EMPTY——含升序快照 + min/max）。
+  def test_skiplist_matrix
+    assert_operator Ds.matrix_run("skiplist"), :==, true
+  end
+
+  # bloomfilter 矩阵（M5）：7 个 case（无 error——本结构无抛错方法，§4——
+  # 含无假阴性 + 幂等 insert）。
+  def test_bloomfilter_matrix
+    assert_operator Ds.matrix_run("bloomfilter"), :==, true
+  end
+
+  # graph 矩阵（M5）：8 个 case（6 普通 + 2 KEY_EXISTS——顶点集升序快照）。
+  def test_graph_matrix
+    assert_operator Ds.matrix_run("graph"), :==, true
+  end
+
+  # sorting 矩阵（M6 算法函数库）：13 个 case（无 error——纯函数不抛错，§4——
+  # 含空数组/单元素/已序/逆序/乱序/重复/负值/大数组）。
+  def test_sorting_matrix
+    assert_operator Ds.matrix_run("sorting"), :==, true
+  end
 end
 
 # 启动对账自检（FORMAT.md §5）：逐矩阵核验对账逻辑真实生效。
@@ -116,7 +156,8 @@ class MatrixRunnerReconcileTest < Minitest::Test
   def test_spec_version_reconciliation_all_matrices
     %w[stack seqlist linklist doublylinklist queue deque
        string sparsematrix glist binarytree bst heap
-       avl rbtree huffman].each do |adt|
+       avl rbtree huffman
+       unionfind trie hash skiplist bloomfilter graph sorting].each do |adt|
       root = Ds::MatrixLoader.load_matrix(adt)
       session = Ds::MatrixRunner::REGISTRY[adt].call
       assert Ds::MatrixLoader.check_spec_version(root, session, adt),

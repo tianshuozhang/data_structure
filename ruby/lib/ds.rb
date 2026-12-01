@@ -16,6 +16,13 @@ require "ds/heap"
 require "ds/avl"
 require "ds/rbtree"
 require "ds/huffman"
+require "ds/unionfind"
+require "ds/trie"
+require "ds/hash"
+require "ds/skiplist"
+require "ds/bloomfilter"
+require "ds/graph"
+require "ds/sorting"
 require "ds/matrix_runner"
 
 # dslib —— 教科书级数据结构库（Ruby 实现）。
@@ -45,5 +52,17 @@ require "ds/matrix_runner"
 #
 # M3 次批三结构（LANE-RB-M3b，契约 @ spec_version 1）：
 #   Ds::Avl / Ds::RbTree / Ds::Huffman
+#
+# M3 尾批 + M4 + M5 + M6 七结构（LANE-RB-REMAINING，契约 @ spec_version 1）：
+#   Ds::UnionFind（M3 尾批）/ Ds::Trie（M3 尾批）/ Ds::Hash（M4）/
+#   Ds::SkipList（M5）/ Ds::BloomFilter（M5）/ Ds::Graph（M5）/
+#   Ds::Sorting（M6 算法函数库，非容器）
 module Ds
+  module_function
+
+  # 排序模块函数入口（委托 Ds::Sorting.sort）：输入整数数组，返回升序新数组
+  #（纯函数，不修改输入）。例：Ds.sort([3,1,2]) → [1,2,3]
+  def sort(arr)
+    Sorting.sort(arr)
+  end
 end

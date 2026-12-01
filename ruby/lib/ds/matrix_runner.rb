@@ -738,6 +738,166 @@ module Ds
       target._root
     end
   end
+
+  # ---------------------------------------------------------------------------
+  # MatrixSessions 第五节（M3 尾批 + M4 + M5 六结构：unionfind / trie / hash /
+  # skiplist / bloomfilter / graph；reopen 分节说明见第二节注记）。这些结构
+  # 共用 TREE_WORDS 子集或自定义词表，规范顺序各异（升序/插入序/字典序）。
+  # sorting 为 M6 算法函数库，非容器——会话形态特殊（第六节）。
+  # ---------------------------------------------------------------------------
+  module MatrixSessions
+    module_function
+
+    # ---- M3 尾批 / M4 / M5 六结构会话工厂 ----
+
+    # unionfind 词表（契约 unionfind.md §4 六方法最小集，TREE_WORDS 子集——
+    # 无 erase，find 非树族语义）。
+    UNIONFIND_WORDS = {
+      "insert" => [1, true], "find" => [1, false], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # trie 词表（契约 trie.md §4 六方法最小集）。
+    TRIE_WORDS = {
+      "insert" => [1, true], "find" => [1, false], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # hash 词表（契约 hash.md §4 七方法）。
+    HASH_WORDS = {
+      "insert" => [1, true], "erase" => [1, true], "find" => [1, false],
+      "contains" => [1, false], "size" => [0, false], "empty" => [0, false],
+      "clear" => [0, true]
+    }.freeze
+
+    # skiplist 词表（契约 skiplist.md §4 九方法，与 BST_WORDS 同形）。
+    SKIPLIST_WORDS = BST_WORDS
+
+    # bloomfilter 词表（契约 bloomfilter.md §4 五方法最小集）。
+    BLOOMFILTER_WORDS = {
+      "insert" => [1, true], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # graph 词表（契约 graph.md §4 五方法最小集）。
+    GRAPH_WORDS = {
+      "insert" => [1, true], "contains" => [1, false],
+      "size" => [0, false], "empty" => [0, false], "clear" => [0, true]
+    }.freeze
+
+    # unionfind 会话工厂（契约 §4 六方法 / §5 规范顺序 = 元素值升序，每元素
+    # 对应其 find 根代表元）。include Enumerable，快照走 to_a（each 按升序
+    # yield find(e)）。
+    def make_unionfind_session
+      target = Ds::UnionFind.new
+      items = -> { target.to_a }
+      call = ->(method, args) { dispatch(target, UNIONFIND_WORDS, "unionfind", method, args) }
+      Session.new(Ds::UnionFind::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # trie 会话工厂（契约 §4 六方法 / §5 规范顺序 = 字典序）。trie 不 include
+    # Enumerable（find 避让），字典序快照走白盒只读（@root 结点树深度优先
+    # 收集——字符序 a-z 升序天然产生字典序）。
+    def make_trie_session
+      target = Ds::Trie.new
+      items = -> { trie_lexicographic_snapshot(target) }
+      call = ->(method, args) { dispatch(target, TRIE_WORDS, "trie", method, args) }
+      Session.new(Ds::Trie::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # hash 会话工厂（契约 §4 七方法 / §5 规范顺序 = 插入序）。include Enumerable，
+    # 快照走 to_a（each 按插入序 yield）。
+    def make_hash_session
+      target = Ds::Hash.new
+      items = -> { target.to_a }
+      call = ->(method, args) { dispatch(target, HASH_WORDS, "hash", method, args) }
+      Session.new(Ds::Hash::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # skiplist 会话工厂（契约 §4 九方法 / §5 规范顺序 = 升序）。include
+    # Enumerable，快照走 to_a（each 按升序 yield）。跳表非树结构，无 traverse
+    # 入口（assert_preorder 等对跳表不适用，契约 §5 注记）。
+    def make_skiplist_session
+      target = Ds::SkipList.new
+      items = -> { target.to_a }
+      call = ->(method, args) { dispatch(target, SKIPLIST_WORDS, "skiplist", method, args) }
+      Session.new(Ds::SkipList::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # bloomfilter 会话工厂（契约 §4 五方法 / §5 规范顺序不适用，assert_items
+    # 恒为 []）。不 include Enumerable，快照恒为空数组。
+    def make_bloomfilter_session
+      target = Ds::BloomFilter.new
+      items = -> { [] } # 布隆过滤器不存储元素，assert_items 恒为 []（契约 §5）
+      call = ->(method, args) { dispatch(target, BLOOMFILTER_WORDS, "bloomfilter", method, args) }
+      Session.new(Ds::BloomFilter::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # graph 会话工厂（契约 §4 五方法 / §5 规范顺序 = 顶点编号升序）。
+    # include Enumerable，快照走 to_a（each 按顶点编号升序 yield）。
+    def make_graph_session
+      target = Ds::Graph.new
+      items = -> { target.to_a }
+      call = ->(method, args) { dispatch(target, GRAPH_WORDS, "graph", method, args) }
+      Session.new(Ds::Graph::SPEC_ID, -> { target.size }, items, call)
+    end
+
+    # trie 的字典序快照（assert_items 口径，trie.md §5）：白盒只读——@root
+    # 结点树深度优先收集（按子结点字符序 a-z 升序访问），天然产生字典序。
+    # 不改任何内部状态。
+    def trie_lexicographic_snapshot(target)
+      root = target.instance_variable_get(:@root)
+      trie_collect(root, +"")
+    end
+
+    # 递归收集字典序字符串序列：node 当前结点，prefix 已积累的前缀。
+    def trie_collect(node, prefix)
+      result = []
+      result << prefix.dup if node.terminal
+      # 子结点按字符序 a-z 升序访问（Hash 保插入序，排序保证确定性）。
+      node.children.keys.sort.each do |ch|
+        prefix << ch
+        result.concat(trie_collect(node.children[ch], prefix))
+        prefix.chop! # 回溯
+      end
+      result
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # MatrixSessions 第六节（M6 算法函数库：sorting；reopen 分节说明见第二节
+  # 注记）。sorting 为非容器——无实例化对象，sort 为模块方法（纯函数），会话
+  # 形态特殊：每 op 独立调用 Ds::Sorting.sort(arr)，无跨 op 状态。
+  # ---------------------------------------------------------------------------
+  module MatrixSessions
+    module_function
+
+    # sorting 词表（契约 sorting.md §4：仅 sort 一个函数，参数 = 整数数组，
+    # 非 void——返回有序数组）。
+    SORTING_WORDS = {
+      "sort" => [1, false]
+    }.freeze
+
+    # sorting 会话工厂（契约 §4 / 矩阵格式适配 §4）：sorting 为纯函数库，
+    # 无实例化对象——每 op 独立调用 Ds::Sorting.sort(arr)。spec_id 取
+    # Ds::Sorting::SPEC_ID（函数库层声明，非对象常量）。size/items 为占位
+    #（sorting 无 size/items 概念，矩阵不用 assert_size/assert_items）。
+    def make_sorting_session
+      target = Ds::Sorting # 模块本身作为 target（sort 为 module_function）
+      items = -> { [] } # sorting 无 assert_items（矩阵不用）
+      call = lambda do |method, args|
+        pair = SORTING_WORDS[method]
+        if pair.nil?
+          raise MatrixRunnerError,
+                "sorting: method '#{method}' is not in the matrix word list"
+        end
+        require_args(method, args, pair[0])
+        result = target.sort(args[0])
+        pair[1] ? nil : result
+      end
+      Session.new(Ds::Sorting::SPEC_ID, -> { 0 }, items, call)
+    end
+  end
 end
 
 # ---------------------------------------------------------------------------
@@ -1042,8 +1202,9 @@ module Ds
     # 零改动）。六结构全量接入（WP-RB-RUN）：stack / seqlist / linklist /
     # doublylinklist / queue / deque；M2 三结构接入（WP-RB-M2）：string /
     # sparsematrix / glist；M3 首批三结构接入：binarytree / bst / heap；
-    # M3 次批三结构接入（LANE-RB-M3b）：avl / rbtree / huffman——十五结构
-    # 全注册。
+    # M3 次批三结构接入（LANE-RB-M3b）：avl / rbtree / huffman；M3 尾批 +
+    # M4 + M5 + M6 七结构接入（LANE-RB-REMAINING）：unionfind / trie / hash
+    # / skiplist / bloomfilter / graph / sorting——二十二结构全注册。
     REGISTRY = {
       "stack" => MatrixSessions.method(:make_stack_session),
       "seqlist" => MatrixSessions.method(:make_seqlist_session),
@@ -1059,7 +1220,14 @@ module Ds
       "heap" => MatrixSessions.method(:make_heap_session),
       "avl" => MatrixSessions.method(:make_avl_session),
       "rbtree" => MatrixSessions.method(:make_rbtree_session),
-      "huffman" => MatrixSessions.method(:make_huffman_session)
+      "huffman" => MatrixSessions.method(:make_huffman_session),
+      "unionfind" => MatrixSessions.method(:make_unionfind_session),
+      "trie" => MatrixSessions.method(:make_trie_session),
+      "hash" => MatrixSessions.method(:make_hash_session),
+      "skiplist" => MatrixSessions.method(:make_skiplist_session),
+      "bloomfilter" => MatrixSessions.method(:make_bloomfilter_session),
+      "graph" => MatrixSessions.method(:make_graph_session),
+      "sorting" => MatrixSessions.method(:make_sorting_session)
     }.freeze
 
     class << self
