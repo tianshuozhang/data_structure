@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
   spec.summary = "教科书级数据结构库（Ruby 实现）：五语言共享同一 API 契约"
   spec.description = "dslib 的 Ruby 实现（命名空间 Ds）。五语言（C++/Python/R/Ruby/PHP）" \
                     "不共享代码，只共享同一套 API 契约（spec/containers）与测试矩阵（spec/tests）。"
-  spec.homepage = "https://github.com/zhangtianshuo/data_structure"
+  spec.homepage = "https://github.com/tianshuozhang/dslib"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2"
 
