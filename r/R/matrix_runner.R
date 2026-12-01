@@ -1499,6 +1499,372 @@ make_huffman_session <- function() {
   )
 }
 
+# ---- M3 尾批 + M5 + M6 七结构会话工厂（WP-LANE-R-REMAINING）----
+# unionfind / trie / hash / skiplist / bloomfilter / graph（六容器 R6 结构）+
+# sorting（算法函数库，纯函数——非 R6 类，会话工厂特殊处理）。
+# 六容器结构均无树遍历断言词（非树结构），不提供 session$traverse；
+# assert_items 快照口径按各契约 §5（unionfind 升序 / trie 字典序 / hash 插入序 /
+# skiplist 升序 / bloomfilter 恒空 [] / graph 顶点编号升序）。
+
+# unionfind 会话工厂（契约 unionfind.md §4 六方法 / §5 规范顺序 = 元素值升序，
+# 每元素对应其 find 根代表元——本版无 union，恒为元素值升序）。
+# 快照：contains 只读观测，逐元素 find 返回根代表元。实现白盒通道取 parent_
+# 映射的键集，按元素值升序排列，每元素取 find 返回值（本版 = 元素自身）。
+make_unionfind_session <- function() {
+  s <- UnionFind$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      parent <- s$.__enclos_env__$private$parent_
+      keys <- ls(parent, sorted = FALSE)
+      if (length(keys) == 0L) {
+        return(list())
+      }
+      vals <- integer(length(keys))
+      for (i in seq_along(keys)) {
+        vals[[i]] <- parent$get(keys[[i]])
+      }
+      vals_sorted <- sort(vals)
+      out <- vector("list", length = length(vals_sorted))
+      for (i in seq_along(vals_sorted)) {
+        out[[i]] <- json_scalar_from_r(s$find(vals_sorted[[i]]))
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("unionfind: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# trie 会话工厂（契约 trie.md §4 六方法 / §5 规范顺序 = 字典序，深度优先
+# 按子结点字符序 a-z 升序）。快照：调用实现的私有 collect_strings_ 收集
+# 全部字符串（字典序），包装为 json str 数组。
+make_trie_session <- function() {
+  s <- Trie$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      strings <- s$.__enclos_env__$private$collect_strings_(
+        s$.__enclos_env__$private$root_, ""
+      )
+      out <- vector("list", length = length(strings))
+      for (i in seq_along(strings)) {
+        out[[i]] <- json_scalar_from_r(strings[[i]])
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("trie: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# hash 会话工厂（契约 hash.md §4 七方法 / §5 规范顺序 = 插入序）。
+# 快照：实现白盒通道取 order_（插入序链表），逐键包装为 json int。
+make_hash_session <- function() {
+  s <- Hash$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      order_list <- s$.__enclos_env__$private$order_
+      out <- vector("list", length = length(order_list))
+      for (i in seq_along(order_list)) {
+        out[[i]] <- json_scalar_from_r(order_list[[i]])
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("hash: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# skiplist 会话工厂（契约 skiplist.md §4 九方法 / §5 规范顺序 = 升序，
+# 底层有序链表顺序——不依赖概率索引层）。
+# 快照：实现白盒通道取 collect_sorted_（底层链表升序键序列）。
+make_skiplist_session <- function() {
+  s <- SkipList$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      keys <- s$.__enclos_env__$private$collect_sorted_()
+      out <- vector("list", length = length(keys))
+      for (i in seq_along(keys)) {
+        out[[i]] <- json_scalar_from_r(keys[[i]])
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "erase")) {
+        matrix_require_args(method, args, 1L)
+        s$erase(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "find")) {
+        matrix_require_args(method, args, 1L)
+        return(json_scalar_from_r(s$find(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "min")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$min()))
+      }
+      if (identical(method, "max")) {
+        matrix_require_args(method, args, 0L)
+        return(json_scalar_from_r(s$max()))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("skiplist: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# bloomfilter 会话工厂（契约 bloomfilter.md §4 五方法 / §5 规范顺序 = 恒空 []
+# ——布隆过滤器不存储元素本身，assert_items 恒为空数组）。
+# 快照：恒返回空 list（无论 size 多少）。
+make_bloomfilter_session <- function() {
+  s <- BloomFilter$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() list(),
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("bloomfilter: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# graph 会话工厂（契约 graph.md §4 五方法 / §5 规范顺序 = 顶点编号升序）。
+# 快照：实现白盒通道取 vertices_ 映射的键集，按顶点编号升序排列。
+make_graph_session <- function() {
+  s <- Graph$new()
+  list(
+    spec_id = s$SPEC_ID,
+    size = function() s$size(),
+    items = function() {
+      vertices <- s$.__enclos_env__$private$vertices_
+      keys <- ls(vertices, sorted = FALSE)
+      if (length(keys) == 0L) {
+        return(list())
+      }
+      vals <- integer(length(keys))
+      for (i in seq_along(keys)) {
+        vals[[i]] <- vertices$get(keys[[i]])
+      }
+      vals_sorted <- sort(vals)
+      out <- vector("list", length = length(vals_sorted))
+      for (i in seq_along(vals_sorted)) {
+        out[[i]] <- json_scalar_from_r(vals_sorted[[i]])
+      }
+      out
+    },
+    call = function(method, args) {
+      if (identical(method, "insert")) {
+        matrix_require_args(method, args, 1L)
+        s$insert(json_scalar_to_r(args[[1]]))
+        return(json_value_null())
+      }
+      if (identical(method, "contains")) {
+        matrix_require_args(method, args, 1L)
+        return(json_value_bool(s$contains(json_scalar_to_r(args[[1]]))))
+      }
+      if (identical(method, "size")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_int(s$size()))
+      }
+      if (identical(method, "empty")) {
+        matrix_require_args(method, args, 0L)
+        return(json_value_bool(s$empty()))
+      }
+      if (identical(method, "clear")) {
+        matrix_require_args(method, args, 0L)
+        s$clear()
+        return(json_value_null())
+      }
+      matrix_runner_fail("graph: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
+# sorting 会话工厂（契约 sorting.md §4 唯一函数 sort / §5 不适用——算法
+# 函数库，无 assert_items/assert_size）。sort 是纯函数（非 R6 类），会话工厂
+# 特殊处理：无实例化对象，sort op 直接调用 dslib_sort 纯函数。
+# SPEC_ID 取函数库层声明常量 dslib_sorting_spec_id（非对象 active binding）。
+# 矩阵格式适配（契约 §4 补充约定）：sort 的 op 参数是整数数组（json arr），
+# out 是有序整数数组（json arr）——直接在 op 参数和 out 中记录数组，不需要
+# assert_items/assert_size 断言。
+# sort 的 op 实参是 json arr（整数数组），出端是 json arr（有序整数数组）。
+make_sorting_session <- function() {
+  list(
+    spec_id = dslib_sorting_spec_id,
+    size = function() 0L,  # 不适用（算法函数库无 size 概念）
+    items = function() list(),  # 不适用（算法函数库无 assert_items）
+    call = function(method, args) {
+      if (identical(method, "sort")) {
+        matrix_require_args(method, args, 1L)
+        # op 实参是 json arr（整数数组）——逐元素取 $v 转 R integer 向量
+        arr_arg <- args[[1L]]
+        if (!identical(arr_arg$kind, "arr")) {
+          matrix_runner_fail("sort: argument must be an integer array")
+        }
+        r_arr <- integer(length(arr_arg$a))
+        for (i in seq_along(arr_arg$a)) {
+          if (!identical(arr_arg$a[[i]]$kind, "int")) {
+            matrix_runner_fail("sort: array elements must be integers")
+          }
+          r_arr[[i]] <- arr_arg$a[[i]]$v
+        }
+        # 调用纯函数 sort
+        result <- dslib_sort(r_arr)
+        # 出端：integer 向量 → json arr（逐元素 json_value_int 包装）
+        items <- vector("list", length = length(result))
+        for (i in seq_along(result)) {
+          items[[i]] <- json_value_int(result[[i]])
+        }
+        return(json_value_arr(items))
+      }
+      matrix_runner_fail("sorting: method '", method,
+                         "' is not in the matrix word list")
+    }
+  )
+}
+
 # ADT 注册表（开发文档 §10 演进规则：新 ADT = 注册表加一行，runner 主体零
 # 改动）。list 的名字向量即 R 的 map 惯例（按名索引取工厂，缺名返回 NULL）。
 matrix_registry <- function() {
@@ -1517,7 +1883,14 @@ matrix_registry <- function() {
     heap = make_heap_session,
     avl = make_avl_session,
     rbtree = make_rbtree_session,
-    huffman = make_huffman_session
+    huffman = make_huffman_session,
+    unionfind = make_unionfind_session,
+    trie = make_trie_session,
+    hash = make_hash_session,
+    skiplist = make_skiplist_session,
+    bloomfilter = make_bloomfilter_session,
+    graph = make_graph_session,
+    sorting = make_sorting_session
   )
 }
 
@@ -1795,7 +2168,10 @@ matrix_run_case <- function(case_obj, factory, case_index) {
 #'   WP-M2-R）+ binarytree / bst / heap（M3 树族首批三结构，WP-M3-R；树
 #'   遍历断言词 assert_preorder / assert_inorder / assert_postorder 一并
 #'   由本 runner 统一实现）+ avl / rbtree / huffman（M3 次批三结构，
-#'   WP-LANE-R-M3b；huffman 层序快照由本 runner 的 tree_bfs_node 实现）。
+#'   WP-LANE-R-M3b；huffman 层序快照由本 runner 的 tree_bfs_node 实现）
+#'   + unionfind / trie / hash / skiplist / bloomfilter / graph（M3 尾批 +
+#'   M5 六容器结构，WP-LANE-R-REMAINING）+ sorting（M6 算法函数库纯函数，
+#'   WP-LANE-R-REMAINING）。
 #'
 #' @param adt 矩阵名（= 文件名 `spec/tests/<adt>.json` 的主名，如
 #'   `"stack"`；必须已在 runner 注册表内）。

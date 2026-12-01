@@ -21,6 +21,17 @@ export(SeqList)
 export(SparseMatrix)
 export(Stack)
 export(Str)
+export(Deque)
+export(DoublyLinkList)
+export(Queue)
+# WP-LANE-R-REMAINING: M3 尾批 + M5 + M6 七结构导出。
+export(UnionFind)
+export(Trie)
+export(Hash)
+export(SkipList)
+export(BloomFilter)
+export(Graph)
+export(dslib_sort)
 # WP-R2 (matrix runner): the only exported runner entry. matrix_run() reads
 # spec/tests/<adt>.json and runs every case against the registered R
 # implementation (spec_version reconciliation + op dispatch + out comparison +

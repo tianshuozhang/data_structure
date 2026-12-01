@@ -91,6 +91,43 @@ test_that("huffman 矩阵：全部 case 跑通（对账 + 9 case，无 error cas
   expect_error(matrix_run("huffman"), NA)
 })
 
+# ---- M3 尾批 + M5 + M6 七矩阵（WP-LANE-R-REMAINING）----
+
+# unionfind 矩阵：全部 case 跑通（对账 + 6 普通 + 2 KEY_EXISTS + 2 NOT_FOUND）。
+test_that("unionfind 矩阵：全部 case 跑通（对账 + 6 普通 + 4 error）", {
+  expect_error(matrix_run("unionfind"), NA)
+})
+
+# trie 矩阵：全部 case 跑通（对账 + 7 普通 + 2 KEY_EXISTS + 2 NOT_FOUND + 2 INVALID）。
+test_that("trie 矩阵：全部 case 跑通（对账 + 7 普通 + 6 error）", {
+  expect_error(matrix_run("trie"), NA)
+})
+
+# hash 矩阵：全部 case 跑通（对账 + 6 普通 + 2 KEY_EXISTS + 4 NOT_FOUND）。
+test_that("hash 矩阵：全部 case 跑通（对账 + 6 普通 + 6 error）", {
+  expect_error(matrix_run("hash"), NA)
+})
+
+# skiplist 矩阵：全部 case 跑通（对账 + 9 普通 + 2 KEY_EXISTS + 3 NOT_FOUND + 2 EMPTY）。
+test_that("skiplist 矩阵：全部 case 跑通（对账 + 9 普通 + 7 error）", {
+  expect_error(matrix_run("skiplist"), NA)
+})
+
+# bloomfilter 矩阵：全部 case 跑通（对账 + 7 普通，无 error case——本结构无抛错方法）。
+test_that("bloomfilter 矩阵：全部 case 跑通（对账 + 7 case，无 error case）", {
+  expect_error(matrix_run("bloomfilter"), NA)
+})
+
+# graph 矩阵：全部 case 跑通（对账 + 5 普通 + 2 KEY_EXISTS）。
+test_that("graph 矩阵：全部 case 跑通（对账 + 5 普通 + 2 KEY_EXISTS）", {
+  expect_error(matrix_run("graph"), NA)
+})
+
+# sorting 矩阵：全部 case 跑通（对账 + 13 case，无 error case——纯函数不抛错）。
+test_that("sorting 矩阵：全部 case 跑通（对账 + 13 case，无 error case）", {
+  expect_error(matrix_run("sorting"), NA)
+})
+
 # ---- 自检面（runner 行为契约的定向验证，对齐 cpp 版的 SpecVersionReconciliation）----
 
 test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5）", {
@@ -99,7 +136,9 @@ test_that("对账：矩阵 spec_version 与实现 SPEC_ID 一致（FORMAT.md §5
                 "doublylinklist", "queue", "deque",
                 "string", "sparsematrix", "glist",
                 "binarytree", "bst", "heap",
-                "avl", "rbtree", "huffman")) {
+                "avl", "rbtree", "huffman",
+                "unionfind", "trie", "hash", "skiplist",
+                "bloomfilter", "graph", "sorting")) {
     registry <- dslib:::matrix_registry()
     session <- registry[[adt]]()
     root <- dslib:::matrix_load(adt)
@@ -161,13 +200,15 @@ test_that("NULL 与 NA 区分：矩阵 null 恒映射 R 的 NULL（类型敏感�
   expect_false(dslib:::json_equal(dslib:::json_value_null(), na_as_int))
 })
 
-test_that("注册表：十五结构全部注册（每结构一个 session 工厂）", {
+test_that("注册表：二十二结构全部注册（每结构一个 session 工厂）", {
   registry <- dslib:::matrix_registry()
   expected <- c("stack", "seqlist", "linklist",
                 "doublylinklist", "queue", "deque",
                 "string", "sparsematrix", "glist",
                 "binarytree", "bst", "heap",
-                "avl", "rbtree", "huffman")
+                "avl", "rbtree", "huffman",
+                "unionfind", "trie", "hash", "skiplist",
+                "bloomfilter", "graph", "sorting")
   for (adt in expected) {
     expect_true(is.function(registry[[adt]]),
                 info = paste(adt, "session factory should be registered"))
