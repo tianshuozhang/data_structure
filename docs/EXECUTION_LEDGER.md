@@ -7,7 +7,7 @@
 
 | 车道 | agent | 范围 | 当前状态 |
 |---|---|---|---|
-| cpp | （参考实现车道） | M1 ✅ M2 ✅ M3+ 待派 | M1/M2 已交付；M3 起按 spec 就绪逐结构推进 |
+| cpp | （参考实现车道） | M1 ✅ M2 ✅ M3 首批 ✅ | M3a 三结构（BinaryTree/Bst/Heap）+ tree_probe.hpp 白盒探针 + runner 三注册三 TEST 块验收 2026-12-01；M3 次批（AVL/红黑树/哈夫曼）待 spec 层派发 |
 | python | LANE-PY agent | M1–M6 全程 | **doing**：M1 runner + M2 三结构（车道 agent 已派发） |
 | r | LANE-R agent | M1–M6 全程 | **doing**：M3 契约就绪检查 + 推进（车道 agent 已派发） |
 | ruby | LANE-RB agent | M1–M6 全程 | **doing**：M2 三结构 + runner 注册（车道 agent 已派发） |
@@ -30,7 +30,7 @@
 |---|---|---|---|
 | spec-M1/M2 | 九结构契约+矩阵 | done | |
 | WP-T4a | M3 首批：binarytree/bst/heap 契约+矩阵 | done | 2026-12-01 验收（13+17+15 case，PowerShell 语义模拟修 4 矩阵错；FORMAT.md 追加三遍历断言词；关键裁剪：完全二叉树补位插入/小顶堆 erase(min) 承载 extract-min/bst find 返回键） |
-| WP-T4b | M3 次批：AVL/红黑树/哈夫曼 契约+矩阵 | todo | T4a 完成后派 |
+| WP-T4b | M3 次批：AVL/红黑树/哈夫曼 契约+矩阵 | todo | cpp M3a 交付（T4a 矩阵缺陷修复链路已闭环），可派发 |
 | spec-M4/M5/M6 | 图/查找/排序 契约+矩阵（含 KMP 入口词表提案） | todo | M3 后展开 |
 
 ## 车道工作包（每语言一个子 agent 全程）

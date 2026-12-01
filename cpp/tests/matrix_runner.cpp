@@ -19,19 +19,28 @@
 //
 // 本文件注册 stack（WP-005）；seqlist / linklist / doublylinklist / queue / deque
 // 五结构由 WP-005b 接入完毕——六结构矩阵链路全线贯通；M2 三结构 string /
-// sparsematrix / glist（WP-M2-CPP）按同一三步接入——九结构全注册（各工厂见
-// make_*_session）。
+// sparsematrix / glist（WP-M2-CPP）按同一三步接入——九结构全注册；M3 树族
+// 三结构 binarytree / bst / heap（LANE-CPP-M3a）接入——十二结构全注册，
+// 树遍历保留断言词 assert_preorder / assert_inorder / assert_postorder
+//（FORMAT.md §3）一并在此实现（run_op，经各树会话的 traverse 观测入口）。
 
 #include "ds/stack.hpp"
 
+#include "ds/binarytree.hpp"
+#include "ds/bst.hpp"
 #include "ds/deque.hpp"
 #include "ds/doublylinklist.hpp"
 #include "ds/glist.hpp"
+#include "ds/heap.hpp"
 #include "ds/linklist.hpp"
 #include "ds/queue.hpp"
 #include "ds/seqlist.hpp"
 #include "ds/sparsematrix.hpp"
 #include "ds/string.hpp"
+
+// M3 树族白盒观测探针（tests/tree_probe.hpp）：树形态快照（层序 + 三种深度
+// 优先遍历）不走实现公开 API（00-naming §1.6），经 friend 探针取只读快照。
+#include "tree_probe.hpp"
 
 #include <gtest/gtest.h>
 
@@ -402,6 +411,36 @@ private:
 // 恰在其完整覆盖内。
 inline bool operator==(const Value& a, const Value& b) { return equal(a, b); }
 
+// json::Value 的全序（M3 树族起用：BST 的键比较 / heap 的堆序比较需要对
+// Value 排序——同 operator== 一样必须放 namespace json 内走 ADL）。序的定义：
+// 按类型种类（Null < Bool < Int < Str < Arr——枚举声明序）先比 kind，同
+// kind 再比载荷；矩阵 ops 的树结构元素参数全为整数（FORMAT.md §2 白名单 +
+// 各树契约 §1 值域），跨 kind 比较在合法矩阵中不出现，此序仅为其提供
+// 确定性兜底（同 equal 的「单一事实源」取向：语义权威在此，不散落各处）。
+inline bool operator<(const Value& a, const Value& b) {
+  if (a.kind != b.kind) {
+    return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+  }
+  switch (a.kind) {
+    case Value::Kind::Null:
+      return false;  // 同为 null：等价（不小于）
+    case Value::Kind::Bool:
+      return static_cast<int>(a.bool_v) < static_cast<int>(b.bool_v);
+    case Value::Kind::Int:
+      return a.int_v < b.int_v;
+    case Value::Kind::Str:
+      return a.str_v < b.str_v;
+    case Value::Kind::Arr: {
+      // 数组：字典序（std::vector 的 operator< 同构——元素间递归用本 operator<，
+      // ADL 命中）。
+      return a.arr_v < b.arr_v;
+    }
+    case Value::Kind::Obj:
+      return false;  // 对象不参与矩阵值域比较（与 equal 同口径）
+  }
+  return false;  // 兜底：所有 Kind 分支已覆盖
+}
+
 }  // namespace json
 
 // ============================================================================
@@ -412,7 +451,7 @@ namespace matrix {
 using json::Value;
 
 // 一个 ADT 会话：一个 case 构造一个新实例（case 之间状态独立），runner 通过
-// 三个观测入口驱动它。元素类型统一用 json::Value——矩阵元素白名单是
+// 四个观测入口驱动它。元素类型统一用 json::Value——矩阵元素白名单是
 // 整数/字符串/布尔/null（FORMAT.md §2），用 Value 承载即可让同一 runner
 // 支持任意 ADT 的任意标量元素，无需为每种元素类型实例化不同的 Stack<T>。
 struct AdtSession {
@@ -423,6 +462,13 @@ struct AdtSession {
 
   // assert_items 的观测入口：规范顺序元素快照（各契约 §5 的迭代顺序）。
   std::function<std::vector<Value>()> items;
+
+  // assert_preorder / assert_inorder / assert_postorder 的观测入口
+  //（FORMAT.md §3 树遍历保留断言词，M3 树族起用）：深度优先遍历快照，
+  // "preorder" / "inorder" / "postorder" 分派三种次序。仅树结构会话提供
+  //（线性结构无遍历语义）；空的可调用对象 = 本结构不支持遍历断言
+  //（矩阵对线性结构用这三个断言词即矩阵缺陷，run_op 报错）。
+  std::function<std::vector<Value>(const std::string&)> traverse;
 
   // 方法分派入口：按契约第 4 节调用实现方法，返回被观测的返回值
   //（void 操作返回 null；实现抛出的异常原样向上传播，由 case 执行器断言）。
@@ -1088,11 +1134,221 @@ AdtSession make_glist_session() {
   return session;
 }
 
+// ============================================================================
+// M3 树族三结构会话工厂（LANE-CPP-M3a）：binarytree / bst / heap
+//（同样按「工厂 + 注册行 + TEST 块」三步接入）
+//
+// 树遍历观测的承载（FORMAT.md §3：assert_preorder / assert_inorder /
+// assert_postorder 由 runner 统一实现，不进入实现公开 API——00-naming §1.6）：
+//   遍历算法 = ds::TreeProbe（tree_probe.hpp，与单元测试共享的白盒探针，
+//   数组载体按完全二叉树位序递归 / bst 链式结点沿 left/right 递归）；
+//   观测入口 = 会话的 traverse(order)（本结构树形态的只读快照，元素包装为
+//   json::Value 与 assert_items 同形态比对）。与 R 版 runner 的
+//   session$traverse(order) 同构（R 版白盒通道 .__enclos_env__$private 的
+//   C++ 对应机制是 friend 探针）。
+// ============================================================================
+
+// 遍历次序名 → TreeProbe::Order（合法名仅三个，来自矩阵断言词后缀——
+// run_op 已按断言词分派，非法名即 runner 内部缺陷）。
+ds::TreeProbe::Order dfs_order_of(const std::string& order) {
+  if (order == "preorder") {
+    return ds::TreeProbe::Order::preorder;
+  }
+  if (order == "inorder") {
+    return ds::TreeProbe::Order::inorder;
+  }
+  return ds::TreeProbe::Order::postorder;  // "postorder"（唯一剩余合法名）
+}
+
+// 数组载体（binarytree / heap 共用）的深度优先遍历快照：层序快照 + 次序 →
+// 按完全二叉树位序递归（探针 dfs_array）。两个树工厂的 traverse 共用。
+std::vector<Value> dfs_array_snapshot(std::vector<Value> items, const std::string& order) {
+  return ds::TreeProbe::dfs_array(items, 0, dfs_order_of(order));
+}
+
+// binarytree 会话工厂（契约 binarytree.md §4 六方法 / §5 规范顺序 = 层序，
+// 即数组顺序本身）。insert = 层序补位、erase = 层序首命中 + 末结点填补，
+// 全部由实现内部载体语义承载；快照 = items_ 正序（探针只读值拷贝）。
+AdtSession make_binarytree_session() {
+  auto tree = std::make_shared<ds::BinaryTree<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::BinaryTree<Value>::SPEC_ID;
+
+  session.size = [tree] { return tree->size(); };
+
+  // 规范顺序快照（层序 = 位序正序，binarytree.md §5）。
+  session.items = [tree] { return ds::TreeProbe::items(*tree); };
+
+  // 深度优先遍历快照（完全二叉树位序递归，FORMAT.md §3 口径）。
+  session.traverse = [tree](const std::string& order) {
+    return dfs_array_snapshot(ds::TreeProbe::items(*tree), order);
+  };
+
+  // 方法分派：方法名与参数个数严格按契约 binarytree.md §4（六方法）。
+  session.call = [tree](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      tree->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      tree->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(tree->contains(args[0]));
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(tree->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(tree->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      tree->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("binarytree: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// bst 会话工厂（契约 bst.md §4 九方法 / §5 规范顺序 = 中序，即有序键序列
+// ——assert_items 与 assert_inorder 在本结构下语义一致）。
+// 快照/遍历 = root_ 结点递归（探针 dfs_bst，只读）。
+AdtSession make_bst_session() {
+  auto tree = std::make_shared<ds::Bst<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Bst<Value>::SPEC_ID;
+
+  session.size = [tree] { return tree->size(); };
+
+  // 规范顺序快照（中序 = 有序键序列，bst.md §5）。
+  session.items = [tree] {
+    return ds::TreeProbe::dfs_bst(*tree, ds::TreeProbe::Order::inorder);
+  };
+
+  session.traverse = [tree](const std::string& order) {
+    return ds::TreeProbe::dfs_bst(*tree, dfs_order_of(order));
+  };
+
+  // 方法分派：方法名与参数个数严格按契约 bst.md §4（九方法）。
+  session.call = [tree](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      tree->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      tree->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "find") {
+      require_args(method, args, 1);
+      return tree->find(args[0]);  // key-only：返回键本身（契约 §4 #3）
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(tree->contains(args[0]));
+    }
+    if (method == "min") {
+      require_args(method, args, 0);
+      return tree->min();
+    }
+    if (method == "max") {
+      require_args(method, args, 0);
+      return tree->max();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(tree->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(tree->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      tree->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("bst: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
+// heap 会话工厂（契约 heap.md §4 七方法 / §5 规范顺序 = 层序 = 数组顺序，
+// 快照即内部数组本身）。min = 堆顶只读观测（erase(堆顶值) 即删堆顶场景）。
+AdtSession make_heap_session() {
+  auto heap = std::make_shared<ds::Heap<Value>>();
+
+  AdtSession session;
+  session.spec_id = ds::Heap<Value>::SPEC_ID;
+
+  session.size = [heap] { return heap->size(); };
+
+  // 规范顺序快照（层序 = 数组顺序，heap.md §5）。
+  session.items = [heap] { return ds::TreeProbe::items(*heap); };
+
+  session.traverse = [heap](const std::string& order) {
+    return dfs_array_snapshot(ds::TreeProbe::items(*heap), order);
+  };
+
+  // 方法分派：方法名与参数个数严格按契约 heap.md §4（七方法）。
+  session.call = [heap](const std::string& method, const std::vector<Value>& args) -> Value {
+    if (method == "insert") {
+      require_args(method, args, 1);
+      heap->insert(args[0]);
+      return Value::null_value();
+    }
+    if (method == "erase") {
+      require_args(method, args, 1);
+      heap->erase(args[0]);
+      return Value::null_value();
+    }
+    if (method == "contains") {
+      require_args(method, args, 1);
+      return Value::boolean(heap->contains(args[0]));
+    }
+    if (method == "min") {
+      require_args(method, args, 0);
+      return heap->min();
+    }
+    if (method == "size") {
+      require_args(method, args, 0);
+      return Value::integer(static_cast<long long>(heap->size()));
+    }
+    if (method == "empty") {
+      require_args(method, args, 0);
+      return Value::boolean(heap->empty());
+    }
+    if (method == "clear") {
+      require_args(method, args, 0);
+      heap->clear();
+      return Value::null_value();
+    }
+    throw RunnerError("heap: method '" + method + "' is not in the matrix word list");
+  };
+
+  return session;
+}
+
 // ADT 注册表（开发文档 §10 演进规则：新 ADT = 加一行注册，runner 主体零改动）。
 // 五结构接入（WP-005b）：seqlist / linklist / doublylinklist / queue / deque
 // 的实现已落地（WP-011 M1 交付），按原 TODO 三步接入完毕——六结构全注册。
 // M2 三结构接入（WP-M2-CPP）：string / sparsematrix / glist 实现落地后按同一
 // 三步接入（工厂 + 注册行 + TEST 块），九结构全注册。
+// M3 树族三结构接入（LANE-CPP-M3a）：binarytree / bst / heap——十二结构全注册。
 const std::map<std::string, SessionFactory>& registry() {
   static const std::map<std::string, SessionFactory> r = {
       {"stack", &make_stack_session},
@@ -1104,6 +1360,9 @@ const std::map<std::string, SessionFactory>& registry() {
       {"string", &make_string_session},
       {"sparsematrix", &make_sparsematrix_session},
       {"glist", &make_glist_session},
+      {"binarytree", &make_binarytree_session},
+      {"bst", &make_bst_session},
+      {"heap", &make_heap_session},
   };
   return r;
 }
@@ -1149,6 +1408,26 @@ void run_op(AdtSession& session, const Op& op, Value* result) {
     Value actual = Value::array(session.items());
     if (!json::equal(actual, op.args[0])) {
       ADD_FAILURE() << "assert_items: expected " << json::to_text(op.args[0]) << ", actual "
+                    << json::to_text(actual);
+    }
+    return;
+  }
+  // 树遍历保留断言词（FORMAT.md §3，M3 树族起用）：断言深度优先遍历快照与
+  // 预期数组逐位相等。实现公开面不出现遍历方法名（00-naming §1.6）——
+  // 遍历快照由各树会话的 traverse 观测入口承载（TreeProbe 白盒探针）；
+  // 未提供 traverse 的结构（线性结构）对这三个断言词即矩阵缺陷。
+  if (op.method == "assert_preorder" || op.method == "assert_inorder" ||
+      op.method == "assert_postorder") {
+    if (op.args.size() != 1 || op.args[0].kind != Value::Kind::Arr) {
+      throw RunnerError(op.method + " expects exactly one array argument");
+    }
+    if (!session.traverse) {
+      throw RunnerError(op.method + ": this adt has no traversal observation (tree-only)");
+    }
+    const std::string order = op.method.substr(std::string("assert_").size());
+    Value actual = Value::array(session.traverse(order));
+    if (!json::equal(actual, op.args[0])) {
+      ADD_FAILURE() << op.method << ": expected " << json::to_text(op.args[0]) << ", actual "
                     << json::to_text(actual);
     }
     return;
@@ -1457,6 +1736,42 @@ TEST(MatrixRunnerSparseMatrix, AllMatrixCases) {
 TEST(MatrixRunnerGList, AllMatrixCases) {
   try {
     dslib_test::matrix::run_matrix("glist");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ============================================================================
+// M3 树族三结构矩阵（LANE-CPP-M3a）：binarytree / bst / heap
+//（矩阵含树遍历保留断言词 assert_preorder / assert_inorder /
+// assert_postorder，run_op 统一实现）
+// ============================================================================
+
+// ---- binarytree 矩阵（spec/tests/binarytree.json，13 个 case：
+// 11 普通 + 2 NOT_FOUND）----
+TEST(MatrixRunnerBinaryTree, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("binarytree");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- bst 矩阵（spec/tests/bst.json，17 个 case：
+// 10 普通 + 2 KEY_EXISTS + 3 NOT_FOUND + 2 EMPTY）----
+TEST(MatrixRunnerBst, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("bst");
+  } catch (const dslib_test::RunnerError& e) {
+    FAIL() << e.what();
+  }
+}
+
+// ---- heap 矩阵（spec/tests/heap.json，14 个 case：
+// 11 普通 + 2 NOT_FOUND + 1 EMPTY）----
+TEST(MatrixRunnerHeap, AllMatrixCases) {
+  try {
+    dslib_test::matrix::run_matrix("heap");
   } catch (const dslib_test::RunnerError& e) {
     FAIL() << e.what();
   }
